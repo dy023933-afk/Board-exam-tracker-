@@ -1,0 +1,159 @@
+{
+  "entities": {
+    "ExamConfig": {
+      "title": "ExamConfig",
+      "description": "User exam countdown targets, daily study hour goal, and syllabus seed state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the student." },
+        "oralExamEpochMillis": { "type": "integer", "description": "Epoch milliseconds for Oral/Practical exam." },
+        "writtenExamEpochMillis": { "type": "integer", "description": "Epoch milliseconds for Written Board exam." },
+        "oralTitle": { "type": "string", "description": "Display label for Oral Exam countdown." },
+        "writtenTitle": { "type": "string", "description": "Display label for Written Board countdown." },
+        "dailyGoalHours": { "type": "number", "description": "Daily target study hours (0.5 to 16.0)." },
+        "syllabusSeeded": { "type": "boolean", "description": "True once default HSC Commerce chapters are created." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update." }
+      },
+      "required": [
+        "userId",
+        "oralExamEpochMillis",
+        "writtenExamEpochMillis",
+        "oralTitle",
+        "writtenTitle",
+        "dailyGoalHours",
+        "syllabusSeeded",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyllabusChapter": {
+      "title": "SyllabusChapter",
+      "description": "A syllabus chapter or module under one of the six 12th HSC Commerce subjects.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "subjectCode": {
+          "type": "string",
+          "enum": ["BK", "OCM", "SP", "ECO", "ENG", "IT"],
+          "description": "Subject code."
+        },
+        "chapterNumber": { "type": "integer", "description": "1-based chapter sequence number." },
+        "title": { "type": "string", "description": "Chapter or unit title." },
+        "status": {
+          "type": "string",
+          "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"],
+          "description": "Study status of the chapter."
+        },
+        "revised": { "type": "boolean", "description": "Whether revision is completed." },
+        "oralReady": { "type": "boolean", "description": "Whether oral/practical/viva prep is ready." },
+        "weightageMarks": { "type": "integer", "description": "Approximate HSC board marks weightage." },
+        "notes": { "type": "string", "description": "Student notes or key formula reminders." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update." }
+      },
+      "required": [
+        "userId",
+        "subjectCode",
+        "chapterNumber",
+        "title",
+        "status",
+        "revised",
+        "oralReady",
+        "weightageMarks",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyStudyLog": {
+      "title": "DailyStudyLog",
+      "description": "Daily study status check-in and percentage-wise syllabus completion snapshot.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "dateKey": { "type": "string", "description": "Date key formatted as yyyy-MM-dd." },
+        "studyHours": { "type": "number", "description": "Hours studied on this date." },
+        "dailyStatus": {
+          "type": "string",
+          "enum": ["ON_TRACK", "GOOD_PROGRESS", "NEED_BOOST", "REVISION_DAY"],
+          "description": "Student daily study status."
+        },
+        "subjectsStudied": {
+          "type": "array",
+          "description": "List of subject codes studied on this day (max 6)."
+        },
+        "chaptersCompletedToday": { "type": "integer", "description": "Number of chapters finished today." },
+        "totalChaptersDoneSnapshot": { "type": "integer", "description": "Cumulative chapters done as of this date." },
+        "totalChaptersSnapshot": { "type": "integer", "description": "Total syllabus chapters as of this date." },
+        "completionPercentSnapshot": { "type": "number", "description": "Overall syllabus percentage on this date." },
+        "reflectionNote": { "type": "string", "description": "Daily study reflection or tomorrow target." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update." }
+      },
+      "required": [
+        "userId",
+        "dateKey",
+        "studyHours",
+        "dailyStatus",
+        "subjectsStudied",
+        "chaptersCompletedToday",
+        "totalChaptersDoneSnapshot",
+        "totalChaptersSnapshot",
+        "completionPercentSnapshot",
+        "reflectionNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubjectExamPrep": {
+      "title": "SubjectExamPrep",
+      "description": "Per-subject HSC oral/journal readiness, mock papers solved, and paper schedule.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "subjectCode": {
+          "type": "string",
+          "enum": ["BK", "OCM", "SP", "ECO", "ENG", "IT"],
+          "description": "Subject code."
+        },
+        "journalDone": { "type": "boolean", "description": "Whether practical journal/ABT/project is submitted." },
+        "oralPrepDone": { "type": "boolean", "description": "Whether oral/viva preparation is completed." },
+        "mockPapersSolved": { "type": "integer", "description": "Number of full board mock papers solved." },
+        "targetScore": { "type": "integer", "description": "Target marks out of 100." },
+        "paperDateText": { "type": "string", "description": "Display date of the subject board paper." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update." }
+      },
+      "required": [
+        "userId",
+        "subjectCode",
+        "journalDone",
+        "oralPrepDone",
+        "mockPapersSolved",
+        "targetScore",
+        "paperDateText",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/ExamConfig" },
+      "description": "Per-user HSC exam countdown configuration and syllabus seed flag."
+    },
+    "/users/{userId}/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/SyllabusChapter" },
+      "description": "User syllabus chapters across BK, OCM, SP, Economics, English, and IT."
+    },
+    "/users/{userId}/dailyLogs/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyStudyLog" },
+      "description": "Daily study status check-ins and daily percentage progress snapshots."
+    },
+    "/users/{userId}/subjectPrep/{subjectCode}": {
+      "schema": { "$ref": "#/entities/SubjectExamPrep" },
+      "description": "Per-subject oral, journal, and mock paper preparation tracker."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "HSC Commerce",
+  "description": "12th HSC Commerce board exam countdown, syllabus chapter tracker, and daily study progress reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

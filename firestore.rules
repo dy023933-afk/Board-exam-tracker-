@@ -1,0 +1,234 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSubjectCode(code) {
+      return code is string && code in ['BK', 'OCM', 'SP', 'ECO', 'ENG', 'IT'];
+    }
+
+    function isValidExamConfig(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.oralExamEpochMillis is int && data.oralExamEpochMillis > 0 &&
+             data.writtenExamEpochMillis is int && data.writtenExamEpochMillis > 0 &&
+             data.oralTitle is string && data.oralTitle.size() >= 1 && data.oralTitle.size() <= 60 &&
+             data.writtenTitle is string && data.writtenTitle.size() >= 1 && data.writtenTitle.size() <= 60 &&
+             data.dailyGoalHours is number && data.dailyGoalHours >= 0.5 && data.dailyGoalHours <= 16 &&
+             data.syllabusSeeded is bool;
+    }
+
+    function isValidChapter(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             isValidSubjectCode(data.subjectCode) &&
+             data.chapterNumber is int && data.chapterNumber >= 1 && data.chapterNumber <= 99 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.status is string && data.status in ['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED'] &&
+             data.revised is bool &&
+             data.oralReady is bool &&
+             data.weightageMarks is int && data.weightageMarks >= 0 && data.weightageMarks <= 100 &&
+             data.notes is string && data.notes.size() <= 400;
+    }
+
+    function isValidDailyLog(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.dateKey is string && data.dateKey.size() >= 1 && data.dateKey.size() <= 20 &&
+             data.studyHours is number && data.studyHours >= 0 && data.studyHours <= 24 &&
+             data.dailyStatus is string && data.dailyStatus in ['ON_TRACK', 'GOOD_PROGRESS', 'NEED_BOOST', 'REVISION_DAY'] &&
+             data.subjectsStudied is list && data.subjectsStudied.size() <= 6 &&
+             (data.subjectsStudied.size() == 0 || data.subjectsStudied[0] is string) &&
+             data.chaptersCompletedToday is int && data.chaptersCompletedToday >= 0 && data.chaptersCompletedToday <= 50 &&
+             data.totalChaptersDoneSnapshot is int && data.totalChaptersDoneSnapshot >= 0 && data.totalChaptersDoneSnapshot <= 300 &&
+             data.totalChaptersSnapshot is int && data.totalChaptersSnapshot >= 1 && data.totalChaptersSnapshot <= 300 &&
+             data.completionPercentSnapshot is number && data.completionPercentSnapshot >= 0 && data.completionPercentSnapshot <= 100 &&
+             data.reflectionNote is string && data.reflectionNote.size() <= 500;
+    }
+
+    function isValidSubjectPrep(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             isValidSubjectCode(data.subjectCode) &&
+             data.journalDone is bool &&
+             data.oralPrepDone is bool &&
+             data.mockPapersSolved is int && data.mockPapersSolved >= 0 && data.mockPapersSolved <= 50 &&
+             data.targetScore is int && data.targetScore >= 0 && data.targetScore <= 100 &&
+             data.paperDateText is string && data.paperDateText.size() <= 40;
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'oralExamEpochMillis', 'writtenExamEpochMillis',
+                         'oralTitle', 'writtenTitle', 'dailyGoalHours', 'syllabusSeeded',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'oralExamEpochMillis', 'writtenExamEpochMillis',
+                         'oralTitle', 'writtenTitle', 'dailyGoalHours', 'syllabusSeeded',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidExamConfig(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidExamConfig(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'oralExamEpochMillis', 'writtenExamEpochMillis',
+                         'oralTitle', 'writtenTitle', 'dailyGoalHours', 'syllabusSeeded',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /chapters/{chapterId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(chapterId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(chapterId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'userId', 'subjectCode', 'chapterNumber', 'title',
+                           'status', 'revised', 'oralReady', 'weightageMarks',
+                           'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'subjectCode', 'chapterNumber', 'title',
+                           'status', 'revised', 'oralReady', 'weightageMarks',
+                           'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidChapter(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(chapterId) &&
+                         isValidChapter(incoming()) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'chapterNumber', 'status', 'revised',
+                           'oralReady', 'weightageMarks', 'notes', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(chapterId) && request.auth.uid == userId;
+      }
+
+      match /dailyLogs/{dateKey} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(dateKey) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(dateKey) &&
+                         request.auth.uid == userId &&
+                         incoming().dateKey == dateKey &&
+                         incoming().keys().hasAll([
+                           'userId', 'dateKey', 'studyHours', 'dailyStatus',
+                           'subjectsStudied', 'chaptersCompletedToday',
+                           'totalChaptersDoneSnapshot', 'totalChaptersSnapshot',
+                           'completionPercentSnapshot', 'reflectionNote',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'dateKey', 'studyHours', 'dailyStatus',
+                           'subjectsStudied', 'chaptersCompletedToday',
+                           'totalChaptersDoneSnapshot', 'totalChaptersSnapshot',
+                           'completionPercentSnapshot', 'reflectionNote',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidDailyLog(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(dateKey) &&
+                         isValidDailyLog(incoming()) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         incoming().dateKey == existing().dateKey &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'studyHours', 'dailyStatus', 'subjectsStudied',
+                           'chaptersCompletedToday', 'totalChaptersDoneSnapshot',
+                           'totalChaptersSnapshot', 'completionPercentSnapshot',
+                           'reflectionNote', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(dateKey) && request.auth.uid == userId;
+      }
+
+      match /subjectPrep/{subjectCode} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(subjectCode) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(subjectCode) &&
+                         request.auth.uid == userId &&
+                         incoming().subjectCode == subjectCode &&
+                         incoming().keys().hasAll([
+                           'userId', 'subjectCode', 'journalDone', 'oralPrepDone',
+                           'mockPapersSolved', 'targetScore', 'paperDateText',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'subjectCode', 'journalDone', 'oralPrepDone',
+                           'mockPapersSolved', 'targetScore', 'paperDateText',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidSubjectPrep(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(subjectCode) &&
+                         isValidSubjectPrep(incoming()) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         incoming().subjectCode == existing().subjectCode &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'journalDone', 'oralPrepDone', 'mockPapersSolved',
+                           'targetScore', 'paperDateText', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(subjectCode) && request.auth.uid == userId;
+      }
+    }
+  }
+}
