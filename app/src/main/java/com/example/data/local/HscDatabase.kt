@@ -16,6 +16,7 @@ import com.example.model.ExamConfig
 import com.example.model.FlashcardMastery
 import com.example.model.OralChecklistItem
 import com.example.model.SubjectExamPrep
+import com.example.model.SubjectNotebook
 import com.example.model.SyllabusChapter
 import com.example.model.WeeklyChallenge
 import kotlinx.coroutines.flow.Flow
@@ -185,6 +186,28 @@ interface HscDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertWeeklyChallenges(challenges: List<WeeklyChallenge>)
 
+    // Subject Notebooks
+    @Query("SELECT * FROM subject_notebooks ORDER BY isCustom ASC, subjectName ASC")
+    fun observeAllSubjectNotebooks(): Flow<List<SubjectNotebook>>
+
+    @Query("SELECT * FROM subject_notebooks")
+    suspend fun getAllSubjectNotebooksOnce(): List<SubjectNotebook>
+
+    @Query("SELECT COUNT(*) FROM subject_notebooks WHERE studentId = :studentId")
+    suspend fun getNotebookCountForStudent(studentId: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSubjectNotebooks(items: List<SubjectNotebook>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSubjectNotebook(item: SubjectNotebook)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSubjectNotebooks(items: List<SubjectNotebook>)
+
+    @Query("DELETE FROM subject_notebooks WHERE id = :notebookId")
+    suspend fun deleteSubjectNotebookById(notebookId: String)
+
     // Clear tables before full backup restore
     @Query("DELETE FROM exam_config")
     suspend fun clearExamConfigs()
@@ -207,6 +230,9 @@ interface HscDao {
     @Query("DELETE FROM weekly_challenge")
     suspend fun clearWeeklyChallenges()
 
+    @Query("DELETE FROM subject_notebooks")
+    suspend fun clearSubjectNotebooks()
+
     @Transaction
     suspend fun replaceAllData(
         configs: List<ExamConfig>,
@@ -215,7 +241,8 @@ interface HscDao {
         preps: List<SubjectExamPrep>,
         oralItems: List<OralChecklistItem>,
         flashcards: List<FlashcardMastery>,
-        challenges: List<WeeklyChallenge>
+        challenges: List<WeeklyChallenge>,
+        notebooks: List<SubjectNotebook>
     ) {
         clearExamConfigs()
         clearChapters()
@@ -224,6 +251,7 @@ interface HscDao {
         clearOralChecklist()
         clearFlashcardMastery()
         clearWeeklyChallenges()
+        clearSubjectNotebooks()
 
         if (configs.isNotEmpty()) upsertExamConfigs(configs)
         if (chapters.isNotEmpty()) upsertChapters(chapters)
@@ -232,6 +260,7 @@ interface HscDao {
         if (oralItems.isNotEmpty()) upsertOralChecklistItems(oralItems)
         if (flashcards.isNotEmpty()) upsertFlashcardMasteries(flashcards)
         if (challenges.isNotEmpty()) upsertWeeklyChallenges(challenges)
+        if (notebooks.isNotEmpty()) upsertSubjectNotebooks(notebooks)
     }
 }
 
@@ -243,9 +272,10 @@ interface HscDao {
         SubjectExamPrep::class,
         OralChecklistItem::class,
         FlashcardMastery::class,
-        WeeklyChallenge::class
+        WeeklyChallenge::class,
+        SubjectNotebook::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(HscTypeConverters::class)

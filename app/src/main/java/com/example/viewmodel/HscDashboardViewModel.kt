@@ -12,10 +12,12 @@ import com.example.model.DailyStudyLog
 import com.example.model.ExamConfig
 import com.example.model.FlashcardMastery
 import com.example.model.HscDefaults
+import com.example.model.NotebookStatus
 import com.example.model.OralChecklistItem
 import com.example.model.StudentProfile
 import com.example.model.SubjectExamPrep
 import com.example.model.SubjectInfo
+import com.example.model.SubjectNotebook
 import com.example.model.SyllabusChapter
 import com.example.model.WeeklyChallenge
 import com.example.notifications.StudyReminderScheduler
@@ -107,6 +109,10 @@ data class HscDashboardData(
     val overallPercent: Double,
     val oralChecklistDone: Int,
     val oralChecklistTotal: Int,
+    val notebooks: List<SubjectNotebook>,
+    val notebooksCompleted: Int,
+    val notebooksRemaining: Int,
+    val notebooksTotal: Int,
     val todayLog: DailyStudyLog?,
     val recommendedChaptersPerDay: Double,
     val prioritySubject: SubjectProgressSummary?,
@@ -151,7 +157,8 @@ private data class CoreRecordsBundle(
 private data class ExtraRecordsBundle(
     val oralItems: List<OralChecklistItem>,
     val flashcards: List<FlashcardMastery>,
-    val challenges: List<WeeklyChallenge>
+    val challenges: List<WeeklyChallenge>,
+    val notebooks: List<SubjectNotebook>
 )
 
 class HscDashboardViewModel(
@@ -190,9 +197,10 @@ class HscDashboardViewModel(
     private val extraFlow = combine(
         repository.observeAllOralChecklist(),
         repository.observeAllFlashcardMastery(),
-        repository.observeAllWeeklyChallenges()
-    ) { oralItems, flashcards, challenges ->
-        ExtraRecordsBundle(oralItems, flashcards, challenges)
+        repository.observeAllWeeklyChallenges(),
+        repository.observeAllSubjectNotebooks()
+    ) { oralItems, flashcards, challenges, notebooks ->
+        ExtraRecordsBundle(oralItems, flashcards, challenges, notebooks)
     }
 
     val uiState: StateFlow<UiState<DualStudentState>> = combine(coreFlow, extraFlow) { core, extra ->
@@ -212,7 +220,8 @@ class HscDashboardViewModel(
             logs = core.logs.filter { it.studentId == StudentProfile.MANISHA.id },
             preps = core.preps.filter { it.studentId == StudentProfile.MANISHA.id },
             oralChecklist = extra.oralItems.filter { it.studentId == StudentProfile.MANISHA.id },
-            flashcards = extra.flashcards.filter { it.studentId == StudentProfile.MANISHA.id }
+            flashcards = extra.flashcards.filter { it.studentId == StudentProfile.MANISHA.id },
+            notebooks = extra.notebooks.filter { it.studentId == StudentProfile.MANISHA.id }
         )
         val kanishkaData = buildStudentData(
             profile = StudentProfile.KANISHKA,
@@ -221,7 +230,8 @@ class HscDashboardViewModel(
             logs = core.logs.filter { it.studentId == StudentProfile.KANISHKA.id },
             preps = core.preps.filter { it.studentId == StudentProfile.KANISHKA.id },
             oralChecklist = extra.oralItems.filter { it.studentId == StudentProfile.KANISHKA.id },
-            flashcards = extra.flashcards.filter { it.studentId == StudentProfile.KANISHKA.id }
+            flashcards = extra.flashcards.filter { it.studentId == StudentProfile.KANISHKA.id },
+            notebooks = extra.notebooks.filter { it.studentId == StudentProfile.KANISHKA.id }
         )
 
         val reminderConfig = core.configs.firstOrNull { it.reminderEnabled } ?: manishaConfig
@@ -560,6 +570,63 @@ class HscDashboardViewModel(
         )
     }
 
+    fun updateNotebookStatus(notebook: SubjectNotebook, status: NotebookStatus) {
+        val nextDone = when (status) {
+            NotebookStatus.COMPLETED -> notebook.totalChapters
+            NotebookStatus.BAKI -> 0
+            NotebookStatus.WRITING -> notebook.completedChapters.coerceAtMost((notebook.totalChapters - 1).coerceAtLeast(0))
+        }
+        viewModelScope.launch {
+            repository.updateSubjectNotebook(
+                notebook.copy(status = status.name, completedChapters = nextDone)
+            ).onFailure { _actionMessage.value = "Failed to update notebook" }
+        }
+    }
+
+    fun adjustNotebookChapters(notebook: SubjectNotebook, delta: Int) {
+        val nextDone = (notebook.completedChapters + delta).coerceIn(0, notebook.totalChapters)
+        val nextStatus = when {
+            nextDone >= notebook.totalChapters -> NotebookStatus.COMPLETED
+            nextDone > 0 -> NotebookStatus.WRITING
+            else -> NotebookStatus.BAKI
+        }
+        viewModelScope.launch {
+            repository.updateSubjectNotebook(
+                notebook.copy(completedChapters = nextDone, status = nextStatus.name)
+            ).onFailure { _actionMessage.value = "Failed to update notebook chapters" }
+        }
+    }
+
+    fun saveNotebookNotes(notebook: SubjectNotebook, notes: String) {
+        viewModelScope.launch {
+            repository.updateSubjectNotebook(notebook.copy(notes = notes))
+                .onSuccess { _actionMessage.value = "Notebook note saved" }
+                .onFailure { _actionMessage.value = "Failed to save note" }
+        }
+    }
+
+    fun addCustomSubjectNotebook(subjectName: String, notebookType: String, totalChapters: Int) {
+        val profile = _selectedProfile.value
+        viewModelScope.launch {
+            repository.addCustomSubjectNotebook(
+                studentId = profile.id,
+                subjectName = subjectName,
+                notebookType = notebookType,
+                totalChapters = totalChapters
+            )
+                .onSuccess { _actionMessage.value = "Added notebook '${subjectName.trim()}' for ${profile.displayName}" }
+                .onFailure { _actionMessage.value = "Could not add notebook: ${it.localizedMessage}" }
+        }
+    }
+
+    fun deleteSubjectNotebook(notebookId: String) {
+        viewModelScope.launch {
+            repository.deleteSubjectNotebook(notebookId)
+                .onSuccess { _actionMessage.value = "Subject notebook removed" }
+                .onFailure { _actionMessage.value = "Could not remove notebook" }
+        }
+    }
+
     private fun buildStudentData(
         profile: StudentProfile,
         config: ExamConfig,
@@ -567,7 +634,8 @@ class HscDashboardViewModel(
         logs: List<DailyStudyLog>,
         preps: List<SubjectExamPrep>,
         oralChecklist: List<OralChecklistItem>,
-        flashcards: List<FlashcardMastery>
+        flashcards: List<FlashcardMastery>,
+        notebooks: List<SubjectNotebook>
     ): HscDashboardData {
         val grouped = chapters.groupBy { SubjectInfo.fromCode(it.subjectCode) }
         val summaries = SubjectInfo.entries.map { subject ->
@@ -605,6 +673,10 @@ class HscDashboardViewModel(
         val overallRevised = chapters.count { it.revised }
         val overallOralReady = chapters.count { it.oralReady }
         val overallPercent = if (overallTotal > 0) (overallDone * 100.0) / overallTotal else 0.0
+
+        val notebooksCompleted = notebooks.count { NotebookStatus.fromRaw(it.status) == NotebookStatus.COMPLETED }
+        val notebooksTotal = notebooks.size
+        val notebooksRemaining = (notebooksTotal - notebooksCompleted).coerceAtLeast(0)
 
         val todayKey = HscDefaults.todayDateKey()
         val todayLog = logs.firstOrNull { it.dateKey == todayKey }
@@ -659,6 +731,10 @@ class HscDashboardViewModel(
             overallPercent = overallPercent,
             oralChecklistDone = oralChecklist.count { it.isDone },
             oralChecklistTotal = oralChecklist.size,
+            notebooks = notebooks,
+            notebooksCompleted = notebooksCompleted,
+            notebooksRemaining = notebooksRemaining,
+            notebooksTotal = notebooksTotal,
             todayLog = todayLog,
             recommendedChaptersPerDay = recommendedPace,
             prioritySubject = prioritySubject,

@@ -227,6 +227,32 @@ data class WeeklyChallenge(
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
 
+enum class NotebookStatus(val label: String) {
+    BAKI("Baki"),
+    WRITING("Writing"),
+    COMPLETED("Complete");
+
+    companion object {
+        fun fromRaw(raw: String): NotebookStatus =
+            entries.firstOrNull { it.name == raw } ?: BAKI
+    }
+}
+
+@Entity(tableName = "subject_notebooks")
+data class SubjectNotebook(
+    @PrimaryKey val id: String,
+    val studentId: String = StudentProfile.MANISHA.id,
+    val subjectName: String = "",
+    val subjectCode: String = "SUB",
+    val notebookType: String = "Classwork Notebook",
+    val completedChapters: Int = 0,
+    val totalChapters: Int = 10,
+    val status: String = NotebookStatus.BAKI.name,
+    val notes: String = "",
+    val isCustom: Boolean = false,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
 data class SeedChapterSpec(
     val docId: String,
     val subject: SubjectInfo,

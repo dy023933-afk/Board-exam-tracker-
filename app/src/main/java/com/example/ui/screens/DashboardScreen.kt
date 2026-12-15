@@ -23,9 +23,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EditNote
@@ -68,6 +70,7 @@ import com.example.model.DailyStatus
 import com.example.model.HscDefaults
 import com.example.model.StudentProfile
 import com.example.model.SubjectInfo
+import com.example.ui.components.AddSubjectNotebookDialog
 import com.example.ui.components.DualExamCountdownSection
 import com.example.ui.components.DualStudentQuickCompareCard
 import com.example.ui.components.EditExamScheduleDialog
@@ -91,6 +94,8 @@ fun DashboardScreen(
     onSelectProfile: (StudentProfile) -> Unit,
     onOpenSubject: (SubjectInfo) -> Unit,
     onOpenReports: () -> Unit,
+    onOpenNotebooks: () -> Unit,
+    onAddSubjectNotebook: (String, String, Int) -> Unit,
     onUpdateExamDates: (Long, Long, Double) -> Unit,
     onSaveDailyLog: (Double, DailyStatus, List<String>, Int, String) -> Unit,
     onUpdateChapterStatus: (String, ChapterStatus) -> Unit,
@@ -105,6 +110,7 @@ fun DashboardScreen(
     val profile = data.profile
     var showEditSchedule by remember { mutableStateOf(false) }
     var showToolsDialog by remember { mutableStateOf(false) }
+    var showAddNotebookDialog by remember { mutableStateOf(false) }
 
     val todayKey = remember { HscDefaults.todayDateKey() }
     val existingToday = data.todayLog
@@ -165,6 +171,18 @@ fun DashboardScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showToolsDialog = false }) { Text("Close") }
+            }
+        )
+    }
+
+    if (showAddNotebookDialog) {
+        AddSubjectNotebookDialog(
+            studentName = profile.displayName,
+            onDismiss = { showAddNotebookDialog = false },
+            onAdd = { name, type, total ->
+                onAddSubjectNotebook(name, type, total)
+                showAddNotebookDialog = false
+                onOpenNotebooks()
             }
         )
     }
@@ -272,6 +290,72 @@ fun DashboardScreen(
                     data = data,
                     onViewReportsClick = onOpenReports
                 )
+            }
+        }
+
+        // 4.5 Subject Notebook Completion Card
+        item {
+            val nbTotal = data.notebooksTotal.coerceAtLeast(1)
+            val nbRatio = (data.notebooksCompleted.toFloat() / nbTotal).coerceIn(0f, 1f)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SoftSectionHeader(
+                    icon = Icons.Filled.Book,
+                    title = "Subject Notebooks",
+                    subtitle = "${data.notebooksCompleted} Complete • ${data.notebooksRemaining} Baki",
+                    accentColor = profile.accentColor
+                )
+                SoftCard(modifier = Modifier.testTag("dashboard_notebooks_card")) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${data.notebooksCompleted} of ${data.notebooksTotal} Subject Notebooks Complete",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${data.notebooksRemaining} Baki",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = profile.accentColor
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { nbRatio },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = profile.accentColor,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            SoftTonalFullButton(
+                                text = "All Notebooks",
+                                icon = Icons.AutoMirrored.Filled.ArrowForward,
+                                containerColor = profile.softContainerColor,
+                                contentColor = profile.accentColor,
+                                onClick = onOpenNotebooks,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SoftTonalFullButton(
+                                text = "Add Subject",
+                                icon = Icons.Filled.Add,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                onClick = { showAddNotebookDialog = true },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
             }
         }
 

@@ -9,10 +9,12 @@ import com.example.model.DailyStudyLog
 import com.example.model.ExamConfig
 import com.example.model.FlashcardMastery
 import com.example.model.HscDefaults
+import com.example.model.NotebookStatus
 import com.example.model.OralChecklistItem
 import com.example.model.StudentProfile
 import com.example.model.SubjectExamPrep
 import com.example.model.SubjectInfo
+import com.example.model.SubjectNotebook
 import com.example.model.SyllabusChapter
 import com.example.model.WeeklyChallenge
 import com.example.widget.HscCountdownWidgetProvider
@@ -46,6 +48,8 @@ class HscRepository(
     fun observeAllFlashcardMastery(): Flow<List<FlashcardMastery>> = dao.observeAllFlashcardMastery()
 
     fun observeAllWeeklyChallenges(): Flow<List<WeeklyChallenge>> = dao.observeAllWeeklyChallenges()
+
+    fun observeAllSubjectNotebooks(): Flow<List<SubjectNotebook>> = dao.observeAllSubjectNotebooks()
 
     suspend fun ensureInitialDataSeeded(): Result<Unit> {
         return try {
@@ -128,6 +132,26 @@ class HscRepository(
                         )
                     }
                     dao.insertOralChecklistItems(oralItems)
+                }
+
+                if (dao.getNotebookCountForStudent(studentId) == 0) {
+                    val notebooks = SubjectInfo.entries.map { subject ->
+                        val chapterCount = HscDefaults.syllabusSeed.count { it.subject == subject }
+                        SubjectNotebook(
+                            id = "${studentId}_nb_${subject.code.lowercase()}",
+                            studentId = studentId,
+                            subjectName = subject.fullTitle,
+                            subjectCode = subject.code,
+                            notebookType = if (subject == SubjectInfo.IT) "Practical Journal" else "Fair Notebook",
+                            completedChapters = 0,
+                            totalChapters = chapterCount.coerceAtLeast(1),
+                            status = NotebookStatus.BAKI.name,
+                            notes = "",
+                            isCustom = false,
+                            updatedAtMillis = now
+                        )
+                    }
+                    dao.insertSubjectNotebooks(notebooks)
                 }
             }
 
@@ -469,6 +493,80 @@ class HscRepository(
         }
     }
 
+    suspend fun updateSubjectNotebook(notebook: SubjectNotebook): Result<Unit> {
+        return try {
+            val safeTotal = notebook.totalChapters.coerceIn(1, 200)
+            val safeDone = notebook.completedChapters.coerceIn(0, safeTotal)
+            val resolvedStatus = when {
+                notebook.status == NotebookStatus.COMPLETED.name && safeDone < safeTotal -> NotebookStatus.COMPLETED.name
+                safeDone >= safeTotal -> NotebookStatus.COMPLETED.name
+                else -> notebook.status
+            }
+            dao.upsertSubjectNotebook(
+                notebook.copy(
+                    completedChapters = safeDone,
+                    totalChapters = safeTotal,
+                    status = resolvedStatus,
+                    notes = notebook.notes.trim().take(250),
+                    updatedAtMillis = System.currentTimeMillis()
+                )
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addCustomSubjectNotebook(
+        studentId: String,
+        subjectName: String,
+        notebookType: String,
+        totalChapters: Int
+    ): Result<Unit> {
+        return try {
+            val cleanName = subjectName.trim().take(60)
+            require(cleanName.isNotEmpty()) { "Subject name cannot be empty" }
+            val code = cleanName
+                .uppercase()
+                .filter { it.isLetterOrDigit() }
+                .take(4)
+                .ifEmpty { "SUB" }
+            val cleanType = notebookType.trim().take(40).ifEmpty { "Fair Notebook" }
+            val notebook = SubjectNotebook(
+                id = "${studentId}_nb_custom_${System.currentTimeMillis()}",
+                studentId = studentId,
+                subjectName = cleanName,
+                subjectCode = code,
+                notebookType = cleanType,
+                completedChapters = 0,
+                totalChapters = totalChapters.coerceIn(1, 200),
+                status = NotebookStatus.BAKI.name,
+                notes = "",
+                isCustom = true,
+                updatedAtMillis = System.currentTimeMillis()
+            )
+            dao.upsertSubjectNotebook(notebook)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteSubjectNotebook(notebookId: String): Result<Unit> {
+        return try {
+            dao.deleteSubjectNotebookById(notebookId)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun exportBackupJson(): Result<String> {
         return try {
             val payload = BackupSnapshot(
@@ -478,7 +576,8 @@ class HscRepository(
                 preps = dao.getAllSubjectPrepOnce(),
                 oralItems = dao.getAllOralChecklistOnce(),
                 flashcards = dao.getAllFlashcardMasteryOnce(),
-                challenges = dao.getAllWeeklyChallengesOnce()
+                challenges = dao.getAllWeeklyChallengesOnce(),
+                notebooks = dao.getAllSubjectNotebooksOnce()
             )
             Result.success(BackupManager.serialize(payload))
         } catch (e: CancellationException) {
@@ -498,7 +597,8 @@ class HscRepository(
                 preps = snapshot.preps,
                 oralItems = snapshot.oralItems,
                 flashcards = snapshot.flashcards,
-                challenges = snapshot.challenges
+                challenges = snapshot.challenges,
+                notebooks = snapshot.notebooks
             )
             ensureInitialDataSeeded()
             refreshHomeWidget()
@@ -524,7 +624,8 @@ data class BackupSnapshot(
     val preps: List<SubjectExamPrep>,
     val oralItems: List<OralChecklistItem>,
     val flashcards: List<FlashcardMastery>,
-    val challenges: List<WeeklyChallenge>
+    val challenges: List<WeeklyChallenge>,
+    val notebooks: List<SubjectNotebook> = emptyList()
 )
 
 data class BackupRestoreSummary(

@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +18,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -54,16 +59,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.ChapterStatus
+import com.example.model.NotebookStatus
 import com.example.model.SubjectInfo
+import com.example.model.SubjectNotebook
 import com.example.model.SyllabusChapter
+import com.example.ui.components.AddSubjectNotebookDialog
+import com.example.ui.components.NotebookSummaryHeroCard
 import com.example.ui.components.SoftCard
 import com.example.ui.components.SoftSectionHeader
 import com.example.ui.components.SoftTonalFullButton
 import com.example.ui.components.StatMiniChip
+import com.example.ui.components.SubjectNotebookCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.viewmodel.HscDashboardData
 import com.example.viewmodel.SubjectProgressSummary
@@ -71,9 +82,68 @@ import com.example.viewmodel.SubjectProgressSummary
 @Composable
 fun SubjectsOverviewScreen(
     data: HscDashboardData,
+    showNotebooksTab: Boolean,
+    onToggleNotebooksTab: (Boolean) -> Unit,
     onSelectSubject: (SubjectInfo) -> Unit,
+    onUpdateNotebookStatus: (SubjectNotebook, NotebookStatus) -> Unit,
+    onAdjustNotebookChapters: (SubjectNotebook, Int) -> Unit,
+    onSaveNotebookNotes: (SubjectNotebook, String) -> Unit,
+    onAddSubjectNotebook: (String, String, Int) -> Unit,
+    onDeleteSubjectNotebook: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showAddNotebookDialog by remember { mutableStateOf(false) }
+    var editingNotebookNotes by remember { mutableStateOf<SubjectNotebook?>(null) }
+    var notebookFilter by remember { mutableStateOf<NotebookStatus?>(null) }
+
+    if (showAddNotebookDialog) {
+        AddSubjectNotebookDialog(
+            studentName = data.profile.displayName,
+            onDismiss = { showAddNotebookDialog = false },
+            onAdd = { name, type, total ->
+                onAddSubjectNotebook(name, type, total)
+                showAddNotebookDialog = false
+            }
+        )
+    }
+
+    if (editingNotebookNotes != null) {
+        val target = editingNotebookNotes!!
+        var draft by remember(target.id) { mutableStateOf(target.notes) }
+        AlertDialog(
+            onDismissRequest = { editingNotebookNotes = null },
+            shape = RoundedCornerShape(26.dp),
+            title = { Text("${target.subjectName} Notebook Note") },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { if (it.length <= 250) draft = it },
+                    label = { Text("Pending pages, submission date or remarks") },
+                    maxLines = 4,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSaveNotebookNotes(target, draft)
+                        editingNotebookNotes = null
+                    },
+                    shape = RoundedCornerShape(14.dp)
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingNotebookNotes = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    val filteredNotebooks = remember(data.notebooks, notebookFilter) {
+        if (notebookFilter == null) data.notebooks
+        else data.notebooks.filter { NotebookStatus.fromRaw(it.status) == notebookFilter }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -81,21 +151,167 @@ fun SubjectsOverviewScreen(
     ) {
         item {
             SoftSectionHeader(
-                icon = Icons.AutoMirrored.Filled.MenuBook,
-                title = "${data.profile.displayName}'s Syllabus",
-                subtitle = "${data.overallDone} done • ${data.overallRemaining} baki across 6 subjects",
+                icon = if (showNotebooksTab) Icons.Filled.Book else Icons.AutoMirrored.Filled.MenuBook,
+                title = if (showNotebooksTab) {
+                    "${data.profile.displayName}'s Notebooks"
+                } else {
+                    "${data.profile.displayName}'s Syllabus"
+                },
+                subtitle = if (showNotebooksTab) {
+                    "${data.notebooksCompleted} complete • ${data.notebooksRemaining} baki"
+                } else {
+                    "${data.overallDone} done • ${data.overallRemaining} baki across 6 subjects"
+                },
                 accentColor = data.profile.accentColor
             )
         }
 
-        items(data.subjectSummaries, key = { it.subject.code }) { summary ->
-            SubjectOverviewCard(
-                summary = summary,
-                onClick = { onSelectSubject(summary.subject) }
-            )
+        // Chapters vs Subject Notebooks Segmented Pill
+        item {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SyllabusSubPill(
+                        label = "Chapters (${data.overallDone}/${data.overallTotal})",
+                        selected = !showNotebooksTab,
+                        accentColor = data.profile.accentColor,
+                        onClick = { onToggleNotebooksTab(false) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("syllabus_tab_chapters")
+                    )
+                    SyllabusSubPill(
+                        label = "Notebooks (${data.notebooksCompleted}/${data.notebooksTotal})",
+                        selected = showNotebooksTab,
+                        accentColor = data.profile.accentColor,
+                        onClick = { onToggleNotebooksTab(true) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("syllabus_tab_notebooks")
+                    )
+                }
+            }
+        }
+
+        if (!showNotebooksTab) {
+            items(data.subjectSummaries, key = { it.subject.code }) { summary ->
+                SubjectOverviewCard(
+                    summary = summary,
+                    onClick = { onSelectSubject(summary.subject) }
+                )
+            }
+        } else {
+            item {
+                NotebookSummaryHeroCard(
+                    data = data,
+                    onAddNotebookClick = { showAddNotebookDialog = true }
+                )
+            }
+
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = notebookFilter == null,
+                        onClick = { notebookFilter = null },
+                        shape = RoundedCornerShape(999.dp),
+                        label = { Text("All (${data.notebooksTotal})") }
+                    )
+                    NotebookStatus.entries.forEach { st ->
+                        val count = data.notebooks.count { NotebookStatus.fromRaw(it.status) == st }
+                        FilterChip(
+                            selected = notebookFilter == st,
+                            onClick = { notebookFilter = if (notebookFilter == st) null else st },
+                            shape = RoundedCornerShape(999.dp),
+                            label = { Text("${st.label} ($count)") }
+                        )
+                    }
+                }
+            }
+
+            if (filteredNotebooks.isEmpty()) {
+                item {
+                    SoftCard {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(32.dp)
+                            )
+                            Text(
+                                text = "No notebooks in this filter",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = "Switch filter or tap Add Subject Notebook above.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(filteredNotebooks, key = { it.id }) { notebook ->
+                    SubjectNotebookCard(
+                        notebook = notebook,
+                        profileAccent = data.profile.accentColor,
+                        onStatusChange = { status -> onUpdateNotebookStatus(notebook, status) },
+                        onAdjustChapters = { delta -> onAdjustNotebookChapters(notebook, delta) },
+                        onEditNotes = { editingNotebookNotes = notebook },
+                        onDelete = if (notebook.isCustom) {
+                            { onDeleteSubjectNotebook(notebook.id) }
+                        } else null
+                    )
+                }
+            }
         }
 
         item { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+@Composable
+private fun SyllabusSubPill(
+    label: String,
+    selected: Boolean,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) accentColor else Color.Transparent
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp, horizontal = 8.dp)
+        )
     }
 }
 

@@ -5,6 +5,7 @@ import com.example.model.ExamConfig
 import com.example.model.FlashcardMastery
 import com.example.model.OralChecklistItem
 import com.example.model.SubjectExamPrep
+import com.example.model.SubjectNotebook
 import com.example.model.SyllabusChapter
 import com.example.model.WeeklyChallenge
 import org.json.JSONArray
@@ -144,6 +145,26 @@ object BackupManager {
             )
         }
         root.put("weeklyChallenges", challengeArr)
+
+        val notebooksArr = JSONArray()
+        snapshot.notebooks.forEach { nb ->
+            notebooksArr.put(
+                JSONObject().apply {
+                    put("id", nb.id)
+                    put("studentId", nb.studentId)
+                    put("subjectName", nb.subjectName)
+                    put("subjectCode", nb.subjectCode)
+                    put("notebookType", nb.notebookType)
+                    put("completedChapters", nb.completedChapters)
+                    put("totalChapters", nb.totalChapters)
+                    put("status", nb.status)
+                    put("notes", nb.notes)
+                    put("isCustom", nb.isCustom)
+                    put("updatedAtMillis", nb.updatedAtMillis)
+                }
+            )
+        }
+        root.put("subjectNotebooks", notebooksArr)
 
         return root.toString(2)
     }
@@ -289,6 +310,27 @@ object BackupManager {
             )
         }
 
+        val notebooks = mutableListOf<SubjectNotebook>()
+        val notebooksArr = root.optJSONArray("subjectNotebooks") ?: JSONArray()
+        for (i in 0 until notebooksArr.length()) {
+            val o = notebooksArr.getJSONObject(i)
+            notebooks.add(
+                SubjectNotebook(
+                    id = o.getString("id"),
+                    studentId = o.getString("studentId"),
+                    subjectName = o.getString("subjectName"),
+                    subjectCode = o.optString("subjectCode", "SUB"),
+                    notebookType = o.optString("notebookType", "Classwork Notebook"),
+                    completedChapters = o.optInt("completedChapters", 0),
+                    totalChapters = o.optInt("totalChapters", 10),
+                    status = o.optString("status", "BAKI"),
+                    notes = o.optString("notes", ""),
+                    isCustom = o.optBoolean("isCustom", false),
+                    updatedAtMillis = o.optLong("updatedAtMillis", System.currentTimeMillis())
+                )
+            )
+        }
+
         return BackupSnapshot(
             configs = configs,
             chapters = chapters,
@@ -296,7 +338,8 @@ object BackupManager {
             preps = preps,
             oralItems = oralItems,
             flashcards = flashcards,
-            challenges = challenges
+            challenges = challenges,
+            notebooks = notebooks
         )
     }
 }

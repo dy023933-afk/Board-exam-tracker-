@@ -49,7 +49,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -139,6 +141,7 @@ fun HscCommerceApp() {
     }
 
     val navController = rememberNavController()
+    var showNotebooksTab by remember { mutableStateOf(false) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: TopTab.TODAY.route
     val showTopLevelNav = TopTab.entries.any { it.route == currentRoute }
@@ -321,6 +324,17 @@ fun HscCommerceApp() {
                                                     restoreState = true
                                                 }
                                             },
+                                            onOpenNotebooks = {
+                                                showNotebooksTab = true
+                                                navController.navigate(TopTab.SYLLABUS.route) {
+                                                    popUpTo(navController.graph.findStartDestination().id) {
+                                                        saveState = true
+                                                    }
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
+                                            },
+                                            onAddSubjectNotebook = viewModel::addCustomSubjectNotebook,
                                             onUpdateExamDates = { oral, written, goal ->
                                                 viewModel.updateExamDates(oral, written, goal)
                                             },
@@ -350,9 +364,16 @@ fun HscCommerceApp() {
                                     composable(TopTab.SYLLABUS.route) {
                                         SubjectsOverviewScreen(
                                             data = activeData,
+                                            showNotebooksTab = showNotebooksTab,
+                                            onToggleNotebooksTab = { showNotebooksTab = it },
                                             onSelectSubject = { subject ->
                                                 navController.navigate("subject/${subject.code}")
-                                            }
+                                            },
+                                            onUpdateNotebookStatus = viewModel::updateNotebookStatus,
+                                            onAdjustNotebookChapters = viewModel::adjustNotebookChapters,
+                                            onSaveNotebookNotes = viewModel::saveNotebookNotes,
+                                            onAddSubjectNotebook = viewModel::addCustomSubjectNotebook,
+                                            onDeleteSubjectNotebook = viewModel::deleteSubjectNotebook
                                         )
                                     }
 
