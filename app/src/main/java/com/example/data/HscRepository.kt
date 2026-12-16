@@ -19,12 +19,18 @@ import com.example.model.SyllabusChapter
 import com.example.model.WeeklyChallenge
 import com.example.widget.HscCountdownWidgetProvider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 class HscRepository(
     private val dao: HscDao,
     private val appContext: Context? = null
 ) {
+
+    private val seedMutex = Mutex()
 
     constructor(context: Context) : this(
         dao = HscDatabase.getInstance(context).hscDao(),
@@ -51,8 +57,35 @@ class HscRepository(
 
     fun observeAllSubjectNotebooks(): Flow<List<SubjectNotebook>> = dao.observeAllSubjectNotebooks()
 
-    suspend fun ensureInitialDataSeeded(): Result<Unit> {
+    suspend fun ensureInitialDataSeeded(): Result<Unit> = seedMutex.withLock {
         return try {
+            val isFreshDatabase = dao.getAllExamConfigsOnce().isEmpty() &&
+                dao.getAllChaptersOnce().isEmpty() &&
+                dao.getAllSubjectNotebooksOnce().isEmpty()
+
+            if (isFreshDatabase && appContext != null) {
+                val preloadedJson = withContext(Dispatchers.IO) {
+                    runCatching {
+                        appContext.assets.open("initial_backup.json").bufferedReader().use { it.readText() }
+                    }.getOrNull()
+                }
+                if (!preloadedJson.isNullOrBlank()) {
+                    val snapshot = runCatching { BackupManager.deserialize(preloadedJson) }.getOrNull()
+                    if (snapshot != null) {
+                        dao.replaceAllData(
+                            configs = snapshot.configs,
+                            chapters = snapshot.chapters,
+                            logs = snapshot.logs,
+                            preps = snapshot.preps,
+                            oralItems = snapshot.oralItems,
+                            flashcards = snapshot.flashcards,
+                            challenges = snapshot.challenges,
+                            notebooks = snapshot.notebooks
+                        )
+                    }
+                }
+            }
+
             val now = System.currentTimeMillis()
             StudentProfile.entries.forEach { profile ->
                 val studentId = profile.id
