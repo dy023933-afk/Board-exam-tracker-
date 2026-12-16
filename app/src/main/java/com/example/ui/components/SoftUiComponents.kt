@@ -155,45 +155,51 @@ fun SoftSectionHeader(
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.weight(1f)
         ) {
             Surface(
-                color = accentColor.copy(alpha = 0.13f),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.size(38.dp)
+                color = accentColor.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f)),
+                modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = accentColor,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
         if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
             trailing()
         }
     }
@@ -203,17 +209,17 @@ fun SoftSectionHeader(
 fun SoftCard(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surface,
-    borderColor: Color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
-    contentPadding: PaddingValues = PaddingValues(18.dp),
+    borderColor: Color = MaterialTheme.colorScheme.outline.copy(alpha = 0.85f),
+    contentPadding: PaddingValues = PaddingValues(20.dp),
     content: @Composable () -> Unit
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(26.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
         tonalElevation = 1.dp,
-        shadowElevation = 2.dp
+        shadowElevation = 3.dp
     ) {
         Box(modifier = Modifier.padding(contentPadding)) {
             content()
@@ -298,139 +304,88 @@ fun SoftTonalFullButton(
 }
 
 @Composable
-fun DualStudentQuickCompareCard(
-    dualState: DualStudentState,
-    onSelectProfile: (StudentProfile) -> Unit,
-    onOpenFullComparison: () -> Unit,
-    modifier: Modifier = Modifier
+fun SoftSegmentedTabs(
+    tabs: List<String>,
+    selectedIndex: Int,
+    accentColor: Color,
+    onSelectTab: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    testTags: List<String> = emptyList()
 ) {
-    SoftCard(modifier = modifier.testTag("dual_quick_compare_card")) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            tabs.forEachIndexed { index, label ->
+                val selected = index == selectedIndex
+                val bg by animateColorAsState(
+                    targetValue = if (selected) accentColor else Color.Transparent,
+                    label = "segTabBg"
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    label = "segTabFg"
+                )
+                val tag = testTags.getOrNull(index)
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { onSelectTab(index) }
+                        .then(if (tag != null) Modifier.testTag(tag) else Modifier),
+                    shape = RoundedCornerShape(999.dp),
+                    color = bg,
+                    shadowElevation = if (selected) 2.dp else 0.dp
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.CompareArrows,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = fg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp, horizontal = 6.dp)
                     )
-                    Column {
-                        Text(
-                            text = "Dono Ki Tayari",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Tap a card to switch student",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                StudentMiniCompareTile(
-                    data = dualState.manisha,
-                    isActive = dualState.selectedProfile == StudentProfile.MANISHA,
-                    onClick = { onSelectProfile(StudentProfile.MANISHA) },
-                    modifier = Modifier.weight(1f)
-                )
-                StudentMiniCompareTile(
-                    data = dualState.kanishka,
-                    isActive = dualState.selectedProfile == StudentProfile.KANISHKA,
-                    onClick = { onSelectProfile(StudentProfile.KANISHKA) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            SoftTonalFullButton(
-                text = "Full Subject Comparison",
-                icon = Icons.AutoMirrored.Filled.ArrowForward,
-                onClick = onOpenFullComparison,
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            )
         }
     }
 }
 
 @Composable
-private fun StudentMiniCompareTile(
-    data: HscDashboardData,
-    isActive: Boolean,
+fun SoftRoundActionIconButton(
+    icon: ImageVector,
+    contentDescription: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface
 ) {
-    val profile = data.profile
-    val pct = data.overallPercent.roundToInt()
-    val todayHrs = data.todayLog?.studyHours ?: 0.0
-
     Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = if (isActive) profile.softContainerColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(
-            width = if (isSelectedBorder(isActive)) 1.5.dp else 1.dp,
-            color = if (isActive) profile.accentColor.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-        )
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shadowElevation = 2.dp,
+        modifier = modifier.size(48.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = profile.displayName,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = profile.accentColor
-                )
-                Text(
-                    text = "$pct%",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = profile.accentColor
-                )
-            }
-            LinearProgressIndicator(
-                progress = { (data.overallPercent.toFloat() / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(999.dp)),
-                color = profile.accentColor,
-                trackColor = Color.White.copy(alpha = 0.7f)
-            )
-            Text(
-                text = "${data.overallDone} Done • ${data.overallRemaining} Baki",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = String.format(Locale.US, "Today: %.1fh • %dd streak", todayHrs, data.studyStreakDays),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(21.dp)
             )
         }
     }
 }
 
-private fun isSelectedBorder(active: Boolean): Boolean = active

@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -19,25 +18,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -46,7 +40,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,49 +62,36 @@ import androidx.compose.ui.unit.sp
 import com.example.model.ChapterStatus
 import com.example.model.DailyStatus
 import com.example.model.HscDefaults
-import com.example.model.StudentProfile
 import com.example.model.SubjectInfo
-import com.example.ui.components.AddSubjectNotebookDialog
 import com.example.ui.components.DualExamCountdownSection
-import com.example.ui.components.DualStudentQuickCompareCard
 import com.example.ui.components.EditExamScheduleDialog
-import com.example.ui.components.OverallSyllabusHeroCard
-import com.example.ui.components.ReminderAndBackupCard
 import com.example.ui.components.SoftCard
 import com.example.ui.components.SoftFullButton
 import com.example.ui.components.SoftSectionHeader
 import com.example.ui.components.SoftTonalFullButton
-import com.example.ui.components.WeeklyChallengeCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.viewmodel.DualStudentState
-import com.example.viewmodel.SubjectProgressSummary
+import com.example.viewmodel.HscDashboardData
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DashboardScreen(
     dualState: DualStudentState,
     nowMillis: Long,
-    onSelectProfile: (StudentProfile) -> Unit,
-    onOpenSubject: (SubjectInfo) -> Unit,
-    onOpenReports: () -> Unit,
+    onOpenSyllabusChapters: () -> Unit,
     onOpenNotebooks: () -> Unit,
-    onAddSubjectNotebook: (String, String, Int) -> Unit,
+    onOpenOralChecklist: () -> Unit,
+    onOpenSubject: (SubjectInfo) -> Unit,
     onUpdateExamDates: (Long, Long, Double) -> Unit,
     onSaveDailyLog: (Double, DailyStatus, List<String>, Int, String) -> Unit,
     onUpdateChapterStatus: (String, ChapterStatus) -> Unit,
-    onUpdateChallengeTarget: (Int, Double) -> Unit,
-    onUpdateReminder: (Boolean, Int, Int) -> Unit,
-    onSendTestReminder: () -> Unit,
-    onExportBackupUri: (Uri) -> Unit,
-    onRestoreBackupUri: (Uri) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val data = dualState.active
     val profile = data.profile
     var showEditSchedule by remember { mutableStateOf(false) }
-    var showToolsDialog by remember { mutableStateOf(false) }
-    var showAddNotebookDialog by remember { mutableStateOf(false) }
 
     val todayKey = remember { HscDefaults.todayDateKey() }
     val existingToday = data.todayLog
@@ -151,101 +132,65 @@ fun DashboardScreen(
         )
     }
 
-    if (showToolsDialog) {
-        AlertDialog(
-            onDismissRequest = { showToolsDialog = false },
-            shape = RoundedCornerShape(26.dp),
-            title = { Text("Reminders & Backup") },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    ReminderAndBackupCard(
-                        reminderEnabled = dualState.reminderEnabled,
-                        reminderHour = dualState.reminderHour,
-                        reminderMinute = dualState.reminderMinute,
-                        onUpdateReminder = onUpdateReminder,
-                        onSendTestReminder = onSendTestReminder,
-                        onExportBackupUri = onExportBackupUri,
-                        onRestoreBackupUri = onRestoreBackupUri
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showToolsDialog = false }) { Text("Close") }
-            }
-        )
-    }
-
-    if (showAddNotebookDialog) {
-        AddSubjectNotebookDialog(
-            studentName = profile.displayName,
-            onDismiss = { showAddNotebookDialog = false },
-            onAdd = { name, type, total ->
-                onAddSubjectNotebook(name, type, total)
-                showAddNotebookDialog = false
-                onOpenNotebooks()
-            }
-        )
-    }
-
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("today_dashboard_screen"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        // 1. Active Student Banner
+        // 1. Clean Active Student Editorial Header + Study Streak
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "12TH HSC COMMERCE • ${HscDefaults.formatDateKeyShort(todayKey).uppercase(Locale.US)}",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.1.sp,
+                        color = profile.accentColor
+                    )
                     Text(
                         text = "${profile.displayName}'s Study Desk",
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineLarge,
                         color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = "12th HSC Commerce • ${HscDefaults.formatDateKeyShort(todayKey)} • Local Device",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Spacer(Modifier.width(10.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(999.dp)
                 ) {
-                    SoftRoundIconButton(
-                        icon = Icons.Filled.NotificationsActive,
-                        contentDescription = "Study reminders and local backup",
-                        onClick = { showToolsDialog = true },
-                        modifier = Modifier.testTag("open_tools_button")
-                    )
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(999.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.LocalFireDepartment,
-                                contentDescription = "Study streak",
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = "${data.studyStreakDays}d",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Filled.LocalFireDepartment,
+                            contentDescription = "Study streak",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "${data.studyStreakDays}d streak",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
                     }
                 }
             }
@@ -261,98 +206,91 @@ fun DashboardScreen(
             )
         }
 
-        // 3. Quick Both-Students Comparison + Weekly Challenge
+        // 3. Compact 3-Tile Quick Overview Strip (Jump directly to Syllabus, Notebooks, or Oral & IT)
         item {
-            DualStudentQuickCompareCard(
-                dualState = dualState,
-                onSelectProfile = onSelectProfile,
-                onOpenFullComparison = onOpenReports
+            QuickOverviewStrip(
+                data = data,
+                onOpenSyllabus = onOpenSyllabusChapters,
+                onOpenNotebooks = onOpenNotebooks,
+                onOpenOralChecklist = onOpenOralChecklist
             )
         }
 
+        // 4. Recommended Next Chapter (Quick Focus Action)
         item {
-            WeeklyChallengeCard(
-                dualState = dualState,
-                onUpdateChallengeTarget = onUpdateChallengeTarget
-            )
-        }
-
-        // 4. Active Student Syllabus Readiness
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SoftSectionHeader(
-                    icon = Icons.Filled.PieChart,
-                    title = "Syllabus Progress",
-                    subtitle = "Done chapters, remaining (baki), and daily pace",
-                    accentColor = profile.accentColor
-                )
-                OverallSyllabusHeroCard(
-                    data = data,
-                    onViewReportsClick = onOpenReports
-                )
-            }
-        }
-
-        // 4.5 Subject Notebook Completion Card
-        item {
-            val nbTotal = data.notebooksTotal.coerceAtLeast(1)
-            val nbRatio = (data.notebooksCompleted.toFloat() / nbTotal).coerceIn(0f, 1f)
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SoftSectionHeader(
-                    icon = Icons.Filled.Book,
-                    title = "Subject Notebooks",
-                    subtitle = "${data.notebooksCompleted} Complete • ${data.notebooksRemaining} Baki",
-                    accentColor = profile.accentColor
-                )
-                SoftCard(modifier = Modifier.testTag("dashboard_notebooks_card")) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "${data.notebooksCompleted} of ${data.notebooksTotal} Subject Notebooks Complete",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "${data.notebooksRemaining} Baki",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = profile.accentColor
-                            )
-                        }
-                        LinearProgressIndicator(
-                            progress = { nbRatio },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(999.dp)),
-                            color = profile.accentColor,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+            val nextChapter = data.nextSuggestedChapter
+            AnimatedVisibility(visible = nextChapter != null) {
+                if (nextChapter != null) {
+                    val subject = SubjectInfo.fromCode(nextChapter.subjectCode)
+                    val currentStatus = ChapterStatus.fromRaw(nextChapter.status)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SoftSectionHeader(
+                            icon = Icons.Filled.Bolt,
+                            title = "Up Next",
+                            subtitle = "Best next topic for ${profile.displayName}",
+                            accentColor = subject.accentColor
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        SoftCard(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(24.dp))
+                                .clickable { onOpenSubject(subject) }
                         ) {
-                            SoftTonalFullButton(
-                                text = "All Notebooks",
-                                icon = Icons.AutoMirrored.Filled.ArrowForward,
-                                containerColor = profile.softContainerColor,
-                                contentColor = profile.accentColor,
-                                onClick = onOpenNotebooks,
-                                modifier = Modifier.weight(1f)
-                            )
-                            SoftTonalFullButton(
-                                text = "Add Subject",
-                                icon = Icons.Filled.Add,
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                onClick = { showAddNotebookDialog = true },
-                                modifier = Modifier.weight(1f)
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        color = subject.accentColor.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(999.dp)
+                                    ) {
+                                        Text(
+                                            text = "${subject.shortTitle} • Ch ${nextChapter.chapterNumber}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = subject.accentColor,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = "${nextChapter.weightageMarks} Marks",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = nextChapter.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    if (currentStatus == ChapterStatus.NOT_STARTED) {
+                                        SoftTonalFullButton(
+                                            text = "Start",
+                                            icon = Icons.Filled.PlayArrow,
+                                            containerColor = subject.accentColor.copy(alpha = 0.14f),
+                                            contentColor = subject.accentColor,
+                                            onClick = {
+                                                onUpdateChapterStatus(nextChapter.id, ChapterStatus.IN_PROGRESS)
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    SoftFullButton(
+                                        text = "Mark Done",
+                                        icon = Icons.Filled.CheckCircle,
+                                        containerColor = MaterialTheme.colorScheme.tertiary,
+                                        onClick = {
+                                            onUpdateChapterStatus(nextChapter.id, ChapterStatus.COMPLETED)
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -361,11 +299,11 @@ fun DashboardScreen(
 
         // 5. Daily Study Check-in Card
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SoftSectionHeader(
                     icon = Icons.Filled.EditNote,
                     title = "Daily Study Check-In",
-                    subtitle = "Update ${profile.displayName}'s study status for today",
+                    subtitle = "Log ${profile.displayName}'s study hours & notes for today",
                     accentColor = profile.accentColor
                 )
 
@@ -404,7 +342,6 @@ fun DashboardScreen(
                             }
                         }
 
-                        // Soft Hours Stepper
                         Surface(
                             color = profile.softContainerColor.copy(alpha = 0.55f),
                             shape = RoundedCornerShape(20.dp),
@@ -471,7 +408,6 @@ fun DashboardScreen(
                             }
                         }
 
-                        // Daily Status Pills
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = "Today's Study Status",
@@ -497,7 +433,6 @@ fun DashboardScreen(
                             }
                         }
 
-                        // Subjects Studied Chips
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = "Subjects Studied Today",
@@ -527,7 +462,6 @@ fun DashboardScreen(
                             }
                         }
 
-                        // Chapters finished today
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -595,116 +529,123 @@ fun DashboardScreen(
             }
         }
 
-        // 6. Recommended Next Up
-        item {
-            val nextChapter = data.nextSuggestedChapter
-            AnimatedVisibility(visible = nextChapter != null) {
-                if (nextChapter != null) {
-                    val subject = SubjectInfo.fromCode(nextChapter.subjectCode)
-                    val currentStatus = ChapterStatus.fromRaw(nextChapter.status)
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SoftSectionHeader(
-                            icon = Icons.Filled.Bolt,
-                            title = "Recommended Next Chapter",
-                            subtitle = "Best next topic for ${profile.displayName}",
-                            accentColor = subject.accentColor
-                        )
-                        SoftCard {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(
-                                        color = subject.accentColor.copy(alpha = 0.14f),
-                                        shape = RoundedCornerShape(999.dp)
-                                    ) {
-                                        Text(
-                                            text = "${subject.shortTitle} • Ch ${nextChapter.chapterNumber}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = subject.accentColor,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = "${nextChapter.weightageMarks} Marks",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Text(
-                                    text = nextChapter.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    if (currentStatus == ChapterStatus.NOT_STARTED) {
-                                        SoftTonalFullButton(
-                                            text = "Start Studying Now",
-                                            icon = Icons.Filled.PlayArrow,
-                                            containerColor = subject.accentColor.copy(alpha = 0.14f),
-                                            contentColor = subject.accentColor,
-                                            onClick = {
-                                                onUpdateChapterStatus(nextChapter.id, ChapterStatus.IN_PROGRESS)
-                                            }
-                                        )
-                                    }
-                                    SoftFullButton(
-                                        text = "Mark Chapter Done",
-                                        icon = Icons.Filled.CheckCircle,
-                                        containerColor = MaterialTheme.colorScheme.tertiary,
-                                        onClick = {
-                                            onUpdateChapterStatus(nextChapter.id, ChapterStatus.COMPLETED)
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 7. Quick Subject Jump Grid (2 Columns - Easy to find every subject!)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SoftSectionHeader(
-                    icon = Icons.AutoMirrored.Filled.MenuBook,
-                    title = "All 6 Subjects",
-                    subtitle = "Tap any subject to open its chapters",
-                    accentColor = profile.accentColor
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    data.subjectSummaries.chunked(2).forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            pair.forEach { summary ->
-                                SubjectSoftGridTile(
-                                    summary = summary,
-                                    onClick = { onOpenSubject(summary.subject) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (pair.size == 1) {
-                                Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         item { Spacer(Modifier.height(12.dp)) }
     }
 }
 
 @Composable
+private fun QuickOverviewStrip(
+    data: HscDashboardData,
+    onOpenSyllabus: () -> Unit,
+    onOpenNotebooks: () -> Unit,
+    onOpenOralChecklist: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        QuickStatTile(
+            icon = Icons.AutoMirrored.Filled.MenuBook,
+            label = "Syllabus",
+            value = "${data.overallPercent.roundToInt()}%",
+            subtext = "${data.overallRemaining} Baki",
+            accent = data.profile.accentColor,
+            onClick = onOpenSyllabus,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("quick_tile_syllabus")
+        )
+        QuickStatTile(
+            icon = Icons.Filled.Book,
+            label = "Notebooks",
+            value = "${data.notebooksCompleted}/${data.notebooksTotal}",
+            subtext = "${data.notebooksRemaining} Baki",
+            accent = MaterialTheme.colorScheme.secondary,
+            onClick = onOpenNotebooks,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("quick_tile_notebooks")
+        )
+        QuickStatTile(
+            icon = Icons.Filled.Checklist,
+            label = "Oral & IT",
+            value = "${data.oralChecklistDone}/${data.oralChecklistTotal}",
+            subtext = "Checklist",
+            accent = MaterialTheme.colorScheme.tertiary,
+            onClick = onOpenOralChecklist,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("quick_tile_oral")
+        )
+    }
+}
+
+@Composable
+private fun QuickStatTile(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    subtext: String,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.24f)),
+        shadowElevation = 2.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Surface(
+                color = accent.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.size(30.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                color = accent,
+                maxLines = 1
+            )
+            Text(
+                text = subtext,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun SoftRoundIconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -722,76 +663,6 @@ private fun SoftRoundIconButton(
                 contentDescription = contentDescription,
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun SubjectSoftGridTile(
-    summary: SubjectProgressSummary,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(onClick = onClick)
-            .testTag("dashboard_subject_${summary.subject.code}"),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
-        tonalElevation = 1.dp
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    color = summary.subject.accentColor.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text(
-                        text = summary.subject.code,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = summary.subject.accentColor,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                    )
-                }
-                Text(
-                    text = "${summary.percent}%",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = summary.subject.accentColor
-                )
-            }
-            Text(
-                text = summary.subject.shortTitle,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            LinearProgressIndicator(
-                progress = { (summary.percent / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(999.dp)),
-                color = summary.subject.accentColor,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-            Text(
-                text = "${summary.done} Done • ${summary.total - summary.done} Baki",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

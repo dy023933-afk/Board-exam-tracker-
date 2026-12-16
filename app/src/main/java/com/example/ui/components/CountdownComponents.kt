@@ -140,11 +140,11 @@ private fun CountdownHeroCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(26.dp))
             .background(Brush.linearGradient(gradientColors))
-            .padding(18.dp)
+            .padding(horizontal = 18.dp, vertical = 16.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -152,7 +152,7 @@ private fun CountdownHeroCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Surface(
@@ -169,10 +169,10 @@ private fun CountdownHeroCard(
                             )
                         }
                     }
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -180,7 +180,7 @@ private fun CountdownHeroCard(
                         Text(
                             text = dateSubtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.88f)
+                            color = Color.White.copy(alpha = 0.9f)
                         )
                     }
                 }
@@ -194,7 +194,7 @@ private fun CountdownHeroCard(
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
                         color = Color.White,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -233,13 +233,13 @@ private fun CountdownUnitBox(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
         ) {
             Text(
                 text = String.format(Locale.US, "%02d", value),
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
+                fontSize = 20.sp,
                 color = Color.White
             )
             Text(
@@ -256,7 +256,7 @@ private fun CountdownUnitBox(
 @Composable
 fun OverallSyllabusHeroCard(
     data: HscDashboardData,
-    onViewReportsClick: () -> Unit,
+    onViewReportsClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val pct = data.overallPercent.roundToInt().coerceIn(0, 100)
@@ -379,13 +379,15 @@ fun OverallSyllabusHeroCard(
                 }
             }
 
-            SoftTonalFullButton(
-                text = "Open ${data.profile.displayName}'s Daily % Report",
-                icon = Icons.AutoMirrored.Filled.ArrowForward,
-                onClick = onViewReportsClick,
-                containerColor = data.profile.softContainerColor,
-                contentColor = accentColor
-            )
+            if (onViewReportsClick != null) {
+                SoftTonalFullButton(
+                    text = "Open ${data.profile.displayName}'s Daily % Report",
+                    icon = Icons.AutoMirrored.Filled.ArrowForward,
+                    onClick = onViewReportsClick,
+                    containerColor = data.profile.softContainerColor,
+                    contentColor = accentColor
+                )
+            }
         }
     }
 }

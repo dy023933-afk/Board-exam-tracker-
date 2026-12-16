@@ -69,6 +69,7 @@ import com.example.model.SubjectInfo
 import com.example.ui.components.SoftCard
 import com.example.ui.components.SoftFullButton
 import com.example.ui.components.SoftSectionHeader
+import com.example.ui.components.SoftSegmentedTabs
 import com.example.ui.components.SoftTonalFullButton
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.viewmodel.FocusTimerState
@@ -83,6 +84,8 @@ fun BoardPrepScreen(
     data: HscDashboardData,
     nowMillis: Long,
     focusTimer: FocusTimerState,
+    selectedPrepSubTab: Int,
+    onSelectPrepSubTab: (Int) -> Unit,
     onSelectPreset: (Int) -> Unit,
     onToggleTimer: () -> Unit,
     onResetTimer: () -> Unit,
@@ -96,7 +99,6 @@ fun BoardPrepScreen(
     val prepMap = remember(data.subjectPreps) {
         data.subjectPreps.associateBy { SubjectInfo.fromCode(it.subjectCode) }
     }
-    var selectedSection by remember { mutableIntStateOf(0) } // 0 = Timetable & Timer, 1 = 20 Jan Oral & IT Checklist
     var editingPrepSubject by remember { mutableStateOf<SubjectInfo?>(null) }
     var showAddOralDialog by remember { mutableStateOf(false) }
     var oralCategoryFilter by remember { mutableStateOf("All") }
@@ -301,248 +303,221 @@ fun BoardPrepScreen(
         else data.oralChecklist.filter { it.category == oralCategoryFilter }
     }
 
-    LazyColumn(
+    Column(
         modifier = modifier
             .fillMaxSize()
-            .testTag("board_prep_screen"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+            .testTag("board_prep_screen")
     ) {
-        item {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             SoftSectionHeader(
                 icon = Icons.Filled.School,
-                title = "${data.profile.displayName}'s Board Prep",
-                subtitle = "Exam timetable, focus timer & 20 Jan Oral/IT checklist",
+                title = "${data.profile.displayName}'s Exam Prep",
+                subtitle = when (selectedPrepSubTab) {
+                    1 -> "20 Jan Oral, Viva & IT checklist (${data.oralChecklistDone}/${data.oralChecklistTotal})"
+                    2 -> "Pomodoro timer • logs straight to Today hours"
+                    else -> "HSC Board timetable, targets & mock papers"
+                },
                 accentColor = data.profile.accentColor
+            )
+
+            SoftSegmentedTabs(
+                tabs = listOf("Timetable", "Oral & IT", "Timer"),
+                selectedIndex = selectedPrepSubTab,
+                accentColor = data.profile.accentColor,
+                onSelectTab = onSelectPrepSubTab,
+                testTags = listOf("prep_tab_timetable", "prep_tab_oral_checklist", "prep_tab_timer")
             )
         }
 
-        // Clean 2-tab pill switcher inside Board Prep
-        item {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+        when (selectedPrepSubTab) {
+            0 -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    PrepSubTabPill(
-                        label = "Timetable & Timer",
-                        selected = selectedSection == 0,
-                        accentColor = data.profile.accentColor,
-                        onClick = { selectedSection = 0 },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("prep_tab_timetable")
-                    )
-                    PrepSubTabPill(
-                        label = "Oral & IT (${data.oralChecklistDone}/${data.oralChecklistTotal})",
-                        selected = selectedSection == 1,
-                        accentColor = data.profile.accentColor,
-                        onClick = { selectedSection = 1 },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("prep_tab_oral_checklist")
-                    )
+                    item {
+                        SoftSectionHeader(
+                            icon = Icons.Filled.CalendarMonth,
+                            title = "HSC Board Exam Timetable",
+                            subtitle = "Tap edit icon to customize date or target score",
+                            accentColor = data.profile.accentColor
+                        )
+                    }
+
+                    items(sortedSubjects, key = { it.code }) { subject ->
+                        val prep = prepMap[subject] ?: SubjectExamPrep(
+                            id = "${data.profile.id}_${subject.code}",
+                            studentId = data.profile.id,
+                            subjectCode = subject.code,
+                            paperDateText = subject.defaultPaperDate,
+                            paperEpochMillis = HscDefaults.defaultSubjectPaperMillis(subject)
+                        )
+                        val paperMillis = prep.paperEpochMillis.takeIf { it > 0L }
+                            ?: HscDefaults.defaultSubjectPaperMillis(subject)
+                        val daysLeft = ceil((paperMillis - nowMillis).toDouble() / 86400000.0).toInt().coerceAtLeast(0)
+
+                        SubjectPrepCard(
+                            subject = subject,
+                            prep = prep,
+                            paperMillis = paperMillis,
+                            daysLeft = daysLeft,
+                            onToggleJournal = {
+                                onUpdateSubjectPrep(
+                                    subject,
+                                    !prep.journalDone,
+                                    prep.oralPrepDone,
+                                    prep.mockPapersSolved,
+                                    prep.targetScore,
+                                    prep.paperDateText.ifBlank { HscDefaults.formatShortDate(paperMillis) },
+                                    paperMillis
+                                )
+                            },
+                            onToggleOral = {
+                                onUpdateSubjectPrep(
+                                    subject,
+                                    prep.journalDone,
+                                    !prep.oralPrepDone,
+                                    prep.mockPapersSolved,
+                                    prep.targetScore,
+                                    prep.paperDateText.ifBlank { HscDefaults.formatShortDate(paperMillis) },
+                                    paperMillis
+                                )
+                            },
+                            onMockDelta = { delta ->
+                                val nextMocks = (prep.mockPapersSolved + delta).coerceIn(0, 50)
+                                onUpdateSubjectPrep(
+                                    subject,
+                                    prep.journalDone,
+                                    prep.oralPrepDone,
+                                    nextMocks,
+                                    prep.targetScore,
+                                    prep.paperDateText.ifBlank { HscDefaults.formatShortDate(paperMillis) },
+                                    paperMillis
+                                )
+                            },
+                            onEditSchedule = { editingPrepSubject = subject }
+                        )
+                    }
+                    item { Spacer(Modifier.height(12.dp)) }
                 }
             }
-        }
 
-        if (selectedSection == 0) {
-            // Focus Timer
-            item {
-                FocusTimerCard(
-                    studentName = data.profile.displayName,
-                    accentColor = data.profile.accentColor,
-                    timer = focusTimer,
-                    onSelectPreset = onSelectPreset,
-                    onToggle = onToggleTimer,
-                    onReset = onResetTimer,
-                    onLogToToday = onLogEarnedFocusTime
-                )
-            }
-
-            // Subject-wise HSC Exam Timetable (chronological)
-            item {
-                SoftSectionHeader(
-                    icon = Icons.Filled.CalendarMonth,
-                    title = "HSC Board Exam Timetable",
-                    subtitle = "Tap edit icon to customize any paper date or target",
-                    accentColor = data.profile.accentColor
-                )
-            }
-
-            items(sortedSubjects, key = { it.code }) { subject ->
-                val prep = prepMap[subject] ?: SubjectExamPrep(
-                    id = "${data.profile.id}_${subject.code}",
-                    studentId = data.profile.id,
-                    subjectCode = subject.code,
-                    paperDateText = subject.defaultPaperDate,
-                    paperEpochMillis = HscDefaults.defaultSubjectPaperMillis(subject)
-                )
-                val paperMillis = prep.paperEpochMillis.takeIf { it > 0L }
-                    ?: HscDefaults.defaultSubjectPaperMillis(subject)
-                val daysLeft = ceil((paperMillis - nowMillis).toDouble() / 86400000.0).toInt().coerceAtLeast(0)
-
-                SubjectPrepCard(
-                    subject = subject,
-                    prep = prep,
-                    paperMillis = paperMillis,
-                    daysLeft = daysLeft,
-                    onToggleJournal = {
-                        onUpdateSubjectPrep(
-                            subject,
-                            !prep.journalDone,
-                            prep.oralPrepDone,
-                            prep.mockPapersSolved,
-                            prep.targetScore,
-                            prep.paperDateText.ifBlank { HscDefaults.formatShortDate(paperMillis) },
-                            paperMillis
-                        )
-                    },
-                    onToggleOral = {
-                        onUpdateSubjectPrep(
-                            subject,
-                            prep.journalDone,
-                            !prep.oralPrepDone,
-                            prep.mockPapersSolved,
-                            prep.targetScore,
-                            prep.paperDateText.ifBlank { HscDefaults.formatShortDate(paperMillis) },
-                            paperMillis
-                        )
-                    },
-                    onMockDelta = { delta ->
-                        val nextMocks = (prep.mockPapersSolved + delta).coerceIn(0, 50)
-                        onUpdateSubjectPrep(
-                            subject,
-                            prep.journalDone,
-                            prep.oralPrepDone,
-                            nextMocks,
-                            prep.targetScore,
-                            prep.paperDateText.ifBlank { HscDefaults.formatShortDate(paperMillis) },
-                            paperMillis
-                        )
-                    },
-                    onEditSchedule = { editingPrepSubject = subject }
-                )
-            }
-        } else {
-            // 20 Jan Oral, Viva & IT Practical Checklist
-            item {
-                SoftCard(containerColor = data.profile.softContainerColor.copy(alpha = 0.6f)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Checklist,
-                                    contentDescription = null,
-                                    tint = data.profile.accentColor
+            1 -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    item {
+                        SoftCard(containerColor = data.profile.softContainerColor.copy(alpha = 0.6f)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Checklist,
+                                            contentDescription = null,
+                                            tint = data.profile.accentColor
+                                        )
+                                        Text(
+                                            text = "20 Jan Oral & IT Practical Readiness",
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                    }
+                                    Text(
+                                        text = "${data.oralChecklistDone}/${data.oralChecklistTotal}",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        color = data.profile.accentColor
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = {
+                                        val total = data.oralChecklistTotal.coerceAtLeast(1)
+                                        (data.oralChecklistDone.toFloat() / total).coerceIn(0f, 1f)
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(999.dp)),
+                                    color = data.profile.accentColor,
+                                    trackColor = Color.White.copy(alpha = 0.75f)
                                 )
-                                Text(
-                                    text = "20 Jan Oral & IT Practical Readiness",
-                                    style = MaterialTheme.typography.titleSmall
+                                SoftTonalFullButton(
+                                    text = "Add Custom Practical / Viva Task",
+                                    icon = Icons.Filled.Add,
+                                    containerColor = Color.White.copy(alpha = 0.85f),
+                                    contentColor = data.profile.accentColor,
+                                    onClick = { showAddOralDialog = true },
+                                    modifier = Modifier.testTag("add_oral_task_button")
                                 )
                             }
-                            Text(
-                                text = "${data.oralChecklistDone}/${data.oralChecklistTotal}",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                color = data.profile.accentColor
-                            )
                         }
-                        LinearProgressIndicator(
-                            progress = {
-                                val total = data.oralChecklistTotal.coerceAtLeast(1)
-                                (data.oralChecklistDone.toFloat() / total).coerceIn(0f, 1f)
-                            },
+                    }
+
+                    item {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(999.dp)),
-                            color = data.profile.accentColor,
-                            trackColor = Color.White.copy(alpha = 0.75f)
-                        )
-                        SoftTonalFullButton(
-                            text = "Add Custom Practical / Viva Task",
-                            icon = Icons.Filled.Add,
-                            containerColor = Color.White.copy(alpha = 0.85f),
-                            contentColor = data.profile.accentColor,
-                            onClick = { showAddOralDialog = true },
-                            modifier = Modifier.testTag("add_oral_task_button")
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            categories.forEach { cat ->
+                                FilterChip(
+                                    selected = oralCategoryFilter == cat,
+                                    onClick = { oralCategoryFilter = cat },
+                                    shape = RoundedCornerShape(999.dp),
+                                    label = { Text(cat) }
+                                )
+                            }
+                        }
+                    }
+
+                    items(filteredOralItems, key = { it.id }) { item ->
+                        OralChecklistRowCard(
+                            item = item,
+                            onToggle = { onToggleOralItem(item.id, !item.isDone) },
+                            onDelete = if (item.id.contains("_oral_custom_")) {
+                                { onDeleteOralItem(item.id) }
+                            } else null
                         )
                     }
+                    item { Spacer(Modifier.height(12.dp)) }
                 }
             }
 
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    categories.forEach { cat ->
-                        FilterChip(
-                            selected = oralCategoryFilter == cat,
-                            onClick = { oralCategoryFilter = cat },
-                            shape = RoundedCornerShape(999.dp),
-                            label = { Text(cat) }
+                    item {
+                        FocusTimerCard(
+                            studentName = data.profile.displayName,
+                            accentColor = data.profile.accentColor,
+                            timer = focusTimer,
+                            onSelectPreset = onSelectPreset,
+                            onToggle = onToggleTimer,
+                            onReset = onResetTimer,
+                            onLogToToday = onLogEarnedFocusTime
                         )
                     }
                 }
-            }
-
-            items(filteredOralItems, key = { it.id }) { item ->
-                OralChecklistRowCard(
-                    item = item,
-                    onToggle = { onToggleOralItem(item.id, !item.isDone) },
-                    onDelete = if (item.id.contains("_oral_custom_")) {
-                        { onDeleteOralItem(item.id) }
-                    } else null
-                )
             }
         }
-
-        item { Spacer(Modifier.height(12.dp)) }
-    }
-}
-
-@Composable
-private fun PrepSubTabPill(
-    label: String,
-    selected: Boolean,
-    accentColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(999.dp),
-        color = if (selected) accentColor else Color.Transparent
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .padding(vertical = 10.dp, horizontal = 8.dp)
-                .fillMaxWidth(),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
     }
 }
 

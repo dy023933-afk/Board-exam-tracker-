@@ -21,18 +21,20 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,9 +48,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,11 +78,12 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.HscRepository
 import com.example.model.SubjectInfo
+import com.example.ui.components.ReminderAndBackupCard
+import com.example.ui.components.SoftRoundActionIconButton
 import com.example.ui.components.StudentProfileSwitcherBar
 import com.example.ui.screens.BoardPrepScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.ReportsScreen
-import com.example.ui.screens.RevisionScreen
 import com.example.ui.screens.SubjectDetailScreen
 import com.example.ui.screens.SubjectsOverviewScreen
 import com.example.ui.theme.HscCommerceTheme
@@ -105,9 +110,8 @@ private enum class TopTab(
 ) {
     TODAY("today", R.string.nav_today, Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
     SYLLABUS("syllabus", R.string.nav_syllabus, Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
-    REVISION("revision", R.string.nav_revision, Icons.Filled.Style, Icons.Outlined.Style),
-    REPORTS("reports", R.string.nav_reports, Icons.Filled.BarChart, Icons.Outlined.BarChart),
-    PREP("prep", R.string.nav_prep, Icons.Filled.School, Icons.Outlined.School)
+    PREP("prep", R.string.nav_prep, Icons.Filled.School, Icons.Outlined.School),
+    REPORTS("reports", R.string.nav_reports, Icons.Filled.BarChart, Icons.Outlined.BarChart)
 }
 
 private const val ROUTE_SUBJECT_DETAIL = "subject/{subjectCode}"
@@ -141,10 +145,50 @@ fun HscCommerceApp() {
     }
 
     val navController = rememberNavController()
-    var showNotebooksTab by remember { mutableStateOf(false) }
+    var selectedStudySubTab by remember { mutableIntStateOf(0) } // 0=Chapters, 1=Notebooks, 2=Flashcards
+    var selectedPrepSubTab by remember { mutableIntStateOf(0) }  // 0=Timetable, 1=Oral & IT, 2=Timer
+    var showToolsDialog by remember { mutableStateOf(false) }
+
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: TopTab.TODAY.route
     val showTopLevelNav = TopTab.entries.any { it.route == currentRoute }
+
+    fun navigateToTab(tab: TopTab) {
+        navController.navigate(tab.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    val successState = (uiState as? UiState.Success)?.data
+    if (showToolsDialog && successState != null) {
+        AlertDialog(
+            onDismissRequest = { showToolsDialog = false },
+            shape = RoundedCornerShape(26.dp),
+            title = { Text("Settings, Reminders & Backup") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ReminderAndBackupCard(
+                        reminderEnabled = successState.reminderEnabled,
+                        reminderHour = successState.reminderHour,
+                        reminderMinute = successState.reminderMinute,
+                        onUpdateReminder = { enabled, hour, minute ->
+                            viewModel.updateReminderSettings(context, enabled, hour, minute)
+                        },
+                        onSendTestReminder = { viewModel.sendTestReminder(context) },
+                        onExportBackupUri = { uri -> viewModel.exportBackupToUri(context, uri) },
+                        onRestoreBackupUri = { uri -> viewModel.restoreBackupFromUri(context, uri) }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showToolsDialog = false }) { Text("Close") }
+            }
+        )
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 720.dp
@@ -156,7 +200,7 @@ fun HscCommerceApp() {
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 if (!useRail && showTopLevelNav) {
-                    val activeProfile = (uiState as? UiState.Success)?.data?.selectedProfile
+                    val activeProfile = successState?.selectedProfile
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
                         tonalElevation = 3.dp,
@@ -173,15 +217,7 @@ fun HscCommerceApp() {
                                 val selected = currentRoute == tab.route
                                 NavigationBarItem(
                                     selected = selected,
-                                    onClick = {
-                                        navController.navigate(tab.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
+                                    onClick = { navigateToTab(tab) },
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -214,15 +250,7 @@ fun HscCommerceApp() {
                             val selected = currentRoute == tab.route
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
+                                onClick = { navigateToTab(tab) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -293,11 +321,26 @@ fun HscCommerceApp() {
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 if (showTopLevelNav) {
-                                    StudentProfileSwitcherBar(
-                                        dualState = dualState,
-                                        onSelectProfile = viewModel::selectProfile,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        StudentProfileSwitcherBar(
+                                            dualState = dualState,
+                                            onSelectProfile = viewModel::selectProfile,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        SoftRoundActionIconButton(
+                                            icon = Icons.Filled.Settings,
+                                            contentDescription = "Reminders, backup and home widget",
+                                            tint = dualState.selectedProfile.accentColor,
+                                            onClick = { showToolsDialog = true },
+                                            modifier = Modifier.testTag("open_tools_button")
+                                        )
+                                    }
                                 }
 
                                 NavHost(
@@ -311,30 +354,21 @@ fun HscCommerceApp() {
                                         DashboardScreen(
                                             dualState = dualState,
                                             nowMillis = nowMillis,
-                                            onSelectProfile = viewModel::selectProfile,
+                                            onOpenSyllabusChapters = {
+                                                selectedStudySubTab = 0
+                                                navigateToTab(TopTab.SYLLABUS)
+                                            },
+                                            onOpenNotebooks = {
+                                                selectedStudySubTab = 1
+                                                navigateToTab(TopTab.SYLLABUS)
+                                            },
+                                            onOpenOralChecklist = {
+                                                selectedPrepSubTab = 1
+                                                navigateToTab(TopTab.PREP)
+                                            },
                                             onOpenSubject = { subject ->
                                                 navController.navigate("subject/${subject.code}")
                                             },
-                                            onOpenReports = {
-                                                navController.navigate(TopTab.REPORTS.route) {
-                                                    popUpTo(navController.graph.findStartDestination().id) {
-                                                        saveState = true
-                                                    }
-                                                    launchSingleTop = true
-                                                    restoreState = true
-                                                }
-                                            },
-                                            onOpenNotebooks = {
-                                                showNotebooksTab = true
-                                                navController.navigate(TopTab.SYLLABUS.route) {
-                                                    popUpTo(navController.graph.findStartDestination().id) {
-                                                        saveState = true
-                                                    }
-                                                    launchSingleTop = true
-                                                    restoreState = true
-                                                }
-                                            },
-                                            onAddSubjectNotebook = viewModel::addCustomSubjectNotebook,
                                             onUpdateExamDates = { oral, written, goal ->
                                                 viewModel.updateExamDates(oral, written, goal)
                                             },
@@ -350,22 +384,15 @@ fun HscCommerceApp() {
                                             },
                                             onUpdateChapterStatus = { id, status ->
                                                 viewModel.setChapterStatus(id, status)
-                                            },
-                                            onUpdateChallengeTarget = viewModel::updateWeeklyChallengeTarget,
-                                            onUpdateReminder = { enabled, hour, minute ->
-                                                viewModel.updateReminderSettings(context, enabled, hour, minute)
-                                            },
-                                            onSendTestReminder = { viewModel.sendTestReminder(context) },
-                                            onExportBackupUri = { uri -> viewModel.exportBackupToUri(context, uri) },
-                                            onRestoreBackupUri = { uri -> viewModel.restoreBackupFromUri(context, uri) }
+                                            }
                                         )
                                     }
 
                                     composable(TopTab.SYLLABUS.route) {
                                         SubjectsOverviewScreen(
                                             data = activeData,
-                                            showNotebooksTab = showNotebooksTab,
-                                            onToggleNotebooksTab = { showNotebooksTab = it },
+                                            selectedStudySubTab = selectedStudySubTab,
+                                            onSelectStudySubTab = { selectedStudySubTab = it },
                                             onSelectSubject = { subject ->
                                                 navController.navigate("subject/${subject.code}")
                                             },
@@ -373,28 +400,8 @@ fun HscCommerceApp() {
                                             onAdjustNotebookChapters = viewModel::adjustNotebookChapters,
                                             onSaveNotebookNotes = viewModel::saveNotebookNotes,
                                             onAddSubjectNotebook = viewModel::addCustomSubjectNotebook,
-                                            onDeleteSubjectNotebook = viewModel::deleteSubjectNotebook
-                                        )
-                                    }
-
-                                    composable(TopTab.REVISION.route) {
-                                        RevisionScreen(
-                                            data = activeData,
+                                            onDeleteSubjectNotebook = viewModel::deleteSubjectNotebook,
                                             onToggleMastered = viewModel::toggleFlashcardMastered
-                                        )
-                                    }
-
-                                    composable(TopTab.REPORTS.route) {
-                                        ReportsScreen(
-                                            dualState = dualState,
-                                            onSelectProfile = viewModel::selectProfile,
-                                            onUpdateChallengeTarget = viewModel::updateWeeklyChallengeTarget,
-                                            onUpdateReminder = { enabled, hour, minute ->
-                                                viewModel.updateReminderSettings(context, enabled, hour, minute)
-                                            },
-                                            onSendTestReminder = { viewModel.sendTestReminder(context) },
-                                            onExportBackupUri = { uri -> viewModel.exportBackupToUri(context, uri) },
-                                            onRestoreBackupUri = { uri -> viewModel.restoreBackupFromUri(context, uri) }
                                         )
                                     }
 
@@ -403,6 +410,8 @@ fun HscCommerceApp() {
                                             data = activeData,
                                             nowMillis = nowMillis,
                                             focusTimer = focusTimer,
+                                            selectedPrepSubTab = selectedPrepSubTab,
+                                            onSelectPrepSubTab = { selectedPrepSubTab = it },
                                             onSelectPreset = viewModel::selectTimerPreset,
                                             onToggleTimer = viewModel::toggleFocusTimer,
                                             onResetTimer = viewModel::resetFocusTimer,
@@ -413,6 +422,14 @@ fun HscCommerceApp() {
                                             onToggleOralItem = viewModel::toggleOralChecklistItem,
                                             onAddCustomOralItem = viewModel::addCustomOralChecklistItem,
                                             onDeleteOralItem = viewModel::deleteOralChecklistItem
+                                        )
+                                    }
+
+                                    composable(TopTab.REPORTS.route) {
+                                        ReportsScreen(
+                                            dualState = dualState,
+                                            onSelectProfile = viewModel::selectProfile,
+                                            onUpdateChallengeTarget = viewModel::updateWeeklyChallengeTarget
                                         )
                                     }
 

@@ -4,10 +4,10 @@
     <string name="sign_in_subtitle">Track every chapter across BK, OCM, SP, Economics, English &amp; IT with live Oral &amp; Board exam countdowns.</string>
     <string name="sign_in_google">Sign in with Google</string>
     <string name="nav_today">Today</string>
-    <string name="nav_syllabus">Syllabus</string>
-    <string name="nav_revision">Revision</string>
+    <string name="nav_syllabus">Study</string>
+    <string name="nav_revision">Flashcards</string>
     <string name="nav_reports">Reports</string>
-    <string name="nav_prep">Prep</string>
+    <string name="nav_prep">Exams</string>
     <string name="oral_exam_default">HSC Oral &amp; Practicals</string>
     <string name="written_exam_default">HSC Written Board Exams</string>
     <string name="widget_hsc_name">HSC Exam Countdown</string>

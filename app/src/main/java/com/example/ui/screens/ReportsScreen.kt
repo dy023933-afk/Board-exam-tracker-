@@ -45,14 +45,17 @@ import com.example.model.DailyStudyLog
 import com.example.model.HscDefaults
 import com.example.model.StudentProfile
 import com.example.model.SubjectInfo
-import com.example.ui.components.ReminderAndBackupCard
 import com.example.ui.components.SoftCard
 import com.example.ui.components.SoftSectionHeader
+import com.example.ui.components.SoftSegmentedTabs
 import com.example.ui.components.StatMiniChip
 import com.example.ui.components.WeeklyChallengeCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.viewmodel.DualStudentState
 import com.example.viewmodel.HscDashboardData
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -61,218 +64,220 @@ fun ReportsScreen(
     dualState: DualStudentState,
     onSelectProfile: (StudentProfile) -> Unit,
     onUpdateChallengeTarget: (Int, Double) -> Unit,
-    onUpdateReminder: (Boolean, Int, Int) -> Unit,
-    onSendTestReminder: () -> Unit,
-    onExportBackupUri: (Uri) -> Unit,
-    onRestoreBackupUri: (Uri) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val activeData = dualState.active
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Compare, 1 = Daily Logs
     val recentLogs = remember(activeData.dailyLogs) {
         activeData.dailyLogs.take(14).reversed()
     }
 
-    LazyColumn(
+    Column(
         modifier = modifier
             .fillMaxSize()
-            .testTag("reports_screen"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+            .testTag("reports_screen")
     ) {
-        // 1. Comparison Header
-        item {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             SoftSectionHeader(
-                icon = Icons.AutoMirrored.Filled.CompareArrows,
-                title = "Manisha vs Kanishka",
-                subtitle = "Dono ki syllabus aur daily tayari ek saath",
-                accentColor = MaterialTheme.colorScheme.primary
+                icon = if (selectedTab == 0) Icons.AutoMirrored.Filled.CompareArrows else Icons.Filled.BarChart,
+                title = if (selectedTab == 0) "Manisha vs Kanishka" else "${activeData.profile.displayName}'s Daily Logs",
+                subtitle = if (selectedTab == 0) {
+                    "Syllabus, notebooks & weekly challenge side-by-side"
+                } else {
+                    "7-day hours trend & check-in history (${activeData.dailyLogs.size})"
+                },
+                accentColor = activeData.profile.accentColor
+            )
+
+            SoftSegmentedTabs(
+                tabs = listOf("Compare", "Daily Logs (${activeData.dailyLogs.size})"),
+                selectedIndex = selectedTab,
+                accentColor = activeData.profile.accentColor,
+                onSelectTab = { selectedTab = it },
+                testTags = listOf("reports_tab_compare", "reports_tab_logs")
             )
         }
 
-        // 2. Side-by-Side Overall Cards
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+        if (selectedTab == 0) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                StudentComparisonHeroCard(
-                    data = dualState.manisha,
-                    isSelected = dualState.selectedProfile == StudentProfile.MANISHA,
-                    onClick = { onSelectProfile(StudentProfile.MANISHA) },
-                    modifier = Modifier.weight(1f)
-                )
-                StudentComparisonHeroCard(
-                    data = dualState.kanishka,
-                    isSelected = dualState.selectedProfile == StudentProfile.KANISHKA,
-                    onClick = { onSelectProfile(StudentProfile.KANISHKA) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // 2.5 Weekly Challenge
-        item {
-            WeeklyChallengeCard(
-                dualState = dualState,
-                onUpdateChallengeTarget = onUpdateChallengeTarget
-            )
-        }
-
-        // 3. Subject-by-Subject Dual Comparison
-        item {
-            SoftCard {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "Subject-Wise Comparison",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                        StudentComparisonHeroCard(
+                            data = dualState.manisha,
+                            isSelected = dualState.selectedProfile == StudentProfile.MANISHA,
+                            onClick = { onSelectProfile(StudentProfile.MANISHA) },
+                            modifier = Modifier.weight(1f)
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            StatMiniChip(
-                                text = "Manisha",
-                                bg = StudentProfile.MANISHA.softContainerColor,
-                                fg = StudentProfile.MANISHA.accentColor
-                            )
-                            StatMiniChip(
-                                text = "Kanishka",
-                                bg = StudentProfile.KANISHKA.softContainerColor,
-                                fg = StudentProfile.KANISHKA.accentColor
-                            )
-                        }
-                    }
-
-                    SubjectInfo.entries.forEachIndexed { idx, subject ->
-                        val manishaSum = dualState.manisha.subjectSummaries.firstOrNull { it.subject == subject }
-                        val kanishkaSum = dualState.kanishka.subjectSummaries.firstOrNull { it.subject == subject }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "${subject.shortTitle} (${subject.code})",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            DualProgressBarRow(
-                                label = "M",
-                                percent = manishaSum?.percent ?: 0,
-                                done = manishaSum?.done ?: 0,
-                                remaining = (manishaSum?.total ?: 0) - (manishaSum?.done ?: 0),
-                                barColor = StudentProfile.MANISHA.accentColor
-                            )
-                            DualProgressBarRow(
-                                label = "K",
-                                percent = kanishkaSum?.percent ?: 0,
-                                done = kanishkaSum?.done ?: 0,
-                                remaining = (kanishkaSum?.total ?: 0) - (kanishkaSum?.done ?: 0),
-                                barColor = StudentProfile.KANISHKA.accentColor
-                            )
-                        }
-
-                        if (idx < SubjectInfo.entries.lastIndex) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Active Student Detailed Daily Report
-        item {
-            SoftSectionHeader(
-                icon = Icons.Filled.BarChart,
-                title = "${activeData.profile.displayName}'s Daily Report",
-                subtitle = "Percentage progress, 7-day hours & history",
-                accentColor = activeData.profile.accentColor
-            )
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ReportStatCard(
-                    title = "Overall %",
-                    value = String.format(Locale.US, "%.1f%%", activeData.overallPercent),
-                    subtitle = "${activeData.overallDone}/${activeData.overallTotal} done",
-                    accentColor = activeData.profile.accentColor,
-                    modifier = Modifier.weight(1f)
-                )
-                ReportStatCard(
-                    title = "7-Day Study",
-                    value = String.format(Locale.US, "%.1fh", activeData.totalHoursLast7Days),
-                    subtitle = "${activeData.studyStreakDays}d streak",
-                    accentColor = activeData.profile.accentColor,
-                    modifier = Modifier.weight(1f)
-                )
-                ReportStatCard(
-                    title = "Oral Ready",
-                    value = "${activeData.overallOralReady}/${activeData.overallTotal}",
-                    subtitle = "${activeData.overallRemaining} ch baki",
-                    accentColor = activeData.profile.accentColor,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        item {
-            DailyHoursChartCard(
-                logs = recentLogs,
-                goalHours = activeData.config.dailyGoalHours,
-                accentColor = activeData.profile.accentColor
-            )
-        }
-
-        item {
-            SoftSectionHeader(
-                icon = Icons.Filled.History,
-                title = "${activeData.profile.displayName}'s Daily Logs (${activeData.dailyLogs.size})",
-                subtitle = "Daily check-in timeline",
-                accentColor = activeData.profile.accentColor
-            )
-        }
-
-        if (activeData.dailyLogs.isEmpty()) {
-            item {
-                SoftCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "No daily logs saved for ${activeData.profile.displayName} yet",
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            text = "Go to the Today tab and tap Save Today Status to start tracking daily percentage reports.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        StudentComparisonHeroCard(
+                            data = dualState.kanishka,
+                            isSelected = dualState.selectedProfile == StudentProfile.KANISHKA,
+                            onClick = { onSelectProfile(StudentProfile.KANISHKA) },
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
+
+                item {
+                    WeeklyChallengeCard(
+                        dualState = dualState,
+                        onUpdateChallengeTarget = onUpdateChallengeTarget
+                    )
+                }
+
+                item {
+                    SoftCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Subject-Wise Comparison",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    StatMiniChip(
+                                        text = "Manisha",
+                                        bg = StudentProfile.MANISHA.softContainerColor,
+                                        fg = StudentProfile.MANISHA.accentColor
+                                    )
+                                    StatMiniChip(
+                                        text = "Kanishka",
+                                        bg = StudentProfile.KANISHKA.softContainerColor,
+                                        fg = StudentProfile.KANISHKA.accentColor
+                                    )
+                                }
+                            }
+
+                            SubjectInfo.entries.forEachIndexed { idx, subject ->
+                                val manishaSum = dualState.manisha.subjectSummaries.firstOrNull { it.subject == subject }
+                                val kanishkaSum = dualState.kanishka.subjectSummaries.firstOrNull { it.subject == subject }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = "${subject.shortTitle} (${subject.code})",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    DualProgressBarRow(
+                                        label = "M",
+                                        percent = manishaSum?.percent ?: 0,
+                                        done = manishaSum?.done ?: 0,
+                                        remaining = (manishaSum?.total ?: 0) - (manishaSum?.done ?: 0),
+                                        barColor = StudentProfile.MANISHA.accentColor
+                                    )
+                                    DualProgressBarRow(
+                                        label = "K",
+                                        percent = kanishkaSum?.percent ?: 0,
+                                        done = kanishkaSum?.done ?: 0,
+                                        remaining = (kanishkaSum?.total ?: 0) - (kanishkaSum?.done ?: 0),
+                                        barColor = StudentProfile.KANISHKA.accentColor
+                                    )
+                                }
+
+                                if (idx < SubjectInfo.entries.lastIndex) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item { Spacer(Modifier.height(12.dp)) }
             }
         } else {
-            items(activeData.dailyLogs, key = { it.id }) { log ->
-                DailyLogHistoryCard(log = log, accentColor = activeData.profile.accentColor)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ReportStatCard(
+                            title = "Overall %",
+                            value = String.format(Locale.US, "%.1f%%", activeData.overallPercent),
+                            subtitle = "${activeData.overallDone}/${activeData.overallTotal} done",
+                            accentColor = activeData.profile.accentColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ReportStatCard(
+                            title = "7-Day Study",
+                            value = String.format(Locale.US, "%.1fh", activeData.totalHoursLast7Days),
+                            subtitle = "${activeData.studyStreakDays}d streak",
+                            accentColor = activeData.profile.accentColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ReportStatCard(
+                            title = "Notebooks",
+                            value = "${activeData.notebooksCompleted}/${activeData.notebooksTotal}",
+                            subtitle = "${activeData.notebooksRemaining} baki",
+                            accentColor = activeData.profile.accentColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                item {
+                    DailyHoursChartCard(
+                        logs = recentLogs,
+                        goalHours = activeData.config.dailyGoalHours,
+                        accentColor = activeData.profile.accentColor
+                    )
+                }
+
+                item {
+                    SoftSectionHeader(
+                        icon = Icons.Filled.History,
+                        title = "${activeData.profile.displayName}'s Check-In History",
+                        subtitle = "${activeData.dailyLogs.size} days logged",
+                        accentColor = activeData.profile.accentColor
+                    )
+                }
+
+                if (activeData.dailyLogs.isEmpty()) {
+                    item {
+                        SoftCard {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "No daily logs saved for ${activeData.profile.displayName} yet",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = "Go to the Today tab and tap Save Today Status to start tracking daily reports.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(activeData.dailyLogs, key = { it.id }) { log ->
+                        DailyLogHistoryCard(log = log, accentColor = activeData.profile.accentColor)
+                    }
+                }
+
+                item { Spacer(Modifier.height(12.dp)) }
             }
         }
-
-        item {
-            ReminderAndBackupCard(
-                reminderEnabled = dualState.reminderEnabled,
-                reminderHour = dualState.reminderHour,
-                reminderMinute = dualState.reminderMinute,
-                onUpdateReminder = onUpdateReminder,
-                onSendTestReminder = onSendTestReminder,
-                onExportBackupUri = onExportBackupUri,
-                onRestoreBackupUri = onRestoreBackupUri
-            )
-        }
-
-        item { Spacer(Modifier.height(12.dp)) }
     }
 }
 
@@ -288,20 +293,20 @@ private fun StudentComparisonHeroCard(
 
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(24.dp))
             .clickable(onClick = onClick)
             .testTag("compare_card_${profile.id}"),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         color = if (isSelected) profile.softContainerColor else MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) profile.accentColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+            color = if (isSelected) profile.accentColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
         ),
-        tonalElevation = 1.dp
+        shadowElevation = if (isSelected) 3.dp else 1.dp
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -310,7 +315,7 @@ private fun StudentComparisonHeroCard(
             ) {
                 Text(
                     text = profile.displayName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     color = profile.accentColor
                 )
                 Text(

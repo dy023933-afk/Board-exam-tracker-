@@ -70,8 +70,10 @@ import com.example.model.SubjectNotebook
 import com.example.model.SyllabusChapter
 import com.example.ui.components.AddSubjectNotebookDialog
 import com.example.ui.components.NotebookSummaryHeroCard
+import com.example.ui.components.OverallSyllabusHeroCard
 import com.example.ui.components.SoftCard
 import com.example.ui.components.SoftSectionHeader
+import com.example.ui.components.SoftSegmentedTabs
 import com.example.ui.components.SoftTonalFullButton
 import com.example.ui.components.StatMiniChip
 import com.example.ui.components.SubjectNotebookCard
@@ -82,14 +84,15 @@ import com.example.viewmodel.SubjectProgressSummary
 @Composable
 fun SubjectsOverviewScreen(
     data: HscDashboardData,
-    showNotebooksTab: Boolean,
-    onToggleNotebooksTab: (Boolean) -> Unit,
+    selectedStudySubTab: Int,
+    onSelectStudySubTab: (Int) -> Unit,
     onSelectSubject: (SubjectInfo) -> Unit,
     onUpdateNotebookStatus: (SubjectNotebook, NotebookStatus) -> Unit,
     onAdjustNotebookChapters: (SubjectNotebook, Int) -> Unit,
     onSaveNotebookNotes: (SubjectNotebook, String) -> Unit,
     onAddSubjectNotebook: (String, String, Int) -> Unit,
     onDeleteSubjectNotebook: (String) -> Unit,
+    onToggleMastered: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showAddNotebookDialog by remember { mutableStateOf(false) }
@@ -144,174 +147,147 @@ fun SubjectsOverviewScreen(
         else data.notebooks.filter { NotebookStatus.fromRaw(it.status) == notebookFilter }
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             SoftSectionHeader(
-                icon = if (showNotebooksTab) Icons.Filled.Book else Icons.AutoMirrored.Filled.MenuBook,
-                title = if (showNotebooksTab) {
-                    "${data.profile.displayName}'s Notebooks"
-                } else {
-                    "${data.profile.displayName}'s Syllabus"
-                },
-                subtitle = if (showNotebooksTab) {
-                    "${data.notebooksCompleted} complete • ${data.notebooksRemaining} baki"
-                } else {
-                    "${data.overallDone} done • ${data.overallRemaining} baki across 6 subjects"
+                icon = Icons.AutoMirrored.Filled.MenuBook,
+                title = "${data.profile.displayName}'s Study Hub",
+                subtitle = when (selectedStudySubTab) {
+                    1 -> "${data.notebooksCompleted} complete • ${data.notebooksRemaining} baki notebooks"
+                    2 -> "${data.masteredFlashcardIds.size}/${com.example.model.HscDefaults.flashcardsSeed.size} flashcards mastered"
+                    else -> "${data.overallDone} done • ${data.overallRemaining} baki chapters"
                 },
                 accentColor = data.profile.accentColor
             )
+
+            SoftSegmentedTabs(
+                tabs = listOf("Chapters", "Notebooks", "Flashcards"),
+                selectedIndex = selectedStudySubTab,
+                accentColor = data.profile.accentColor,
+                onSelectTab = onSelectStudySubTab,
+                testTags = listOf("syllabus_tab_chapters", "syllabus_tab_notebooks", "syllabus_tab_flashcards")
+            )
         }
 
-        // Chapters vs Subject Notebooks Segmented Pill
-        item {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+        when (selectedStudySubTab) {
+            0 -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    SyllabusSubPill(
-                        label = "Chapters (${data.overallDone}/${data.overallTotal})",
-                        selected = !showNotebooksTab,
-                        accentColor = data.profile.accentColor,
-                        onClick = { onToggleNotebooksTab(false) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("syllabus_tab_chapters")
-                    )
-                    SyllabusSubPill(
-                        label = "Notebooks (${data.notebooksCompleted}/${data.notebooksTotal})",
-                        selected = showNotebooksTab,
-                        accentColor = data.profile.accentColor,
-                        onClick = { onToggleNotebooksTab(true) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("syllabus_tab_notebooks")
-                    )
-                }
-            }
-        }
-
-        if (!showNotebooksTab) {
-            items(data.subjectSummaries, key = { it.subject.code }) { summary ->
-                SubjectOverviewCard(
-                    summary = summary,
-                    onClick = { onSelectSubject(summary.subject) }
-                )
-            }
-        } else {
-            item {
-                NotebookSummaryHeroCard(
-                    data = data,
-                    onAddNotebookClick = { showAddNotebookDialog = true }
-                )
-            }
-
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = notebookFilter == null,
-                        onClick = { notebookFilter = null },
-                        shape = RoundedCornerShape(999.dp),
-                        label = { Text("All (${data.notebooksTotal})") }
-                    )
-                    NotebookStatus.entries.forEach { st ->
-                        val count = data.notebooks.count { NotebookStatus.fromRaw(it.status) == st }
-                        FilterChip(
-                            selected = notebookFilter == st,
-                            onClick = { notebookFilter = if (notebookFilter == st) null else st },
-                            shape = RoundedCornerShape(999.dp),
-                            label = { Text("${st.label} ($count)") }
+                    item {
+                        OverallSyllabusHeroCard(
+                            data = data,
+                            onViewReportsClick = null
                         )
                     }
+                    items(data.subjectSummaries, key = { it.subject.code }) { summary ->
+                        SubjectOverviewCard(
+                            summary = summary,
+                            onClick = { onSelectSubject(summary.subject) }
+                        )
+                    }
+                    item { Spacer(Modifier.height(12.dp)) }
                 }
             }
 
-            if (filteredNotebooks.isEmpty()) {
-                item {
-                    SoftCard {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+            1 -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    item {
+                        NotebookSummaryHeroCard(
+                            data = data,
+                            onAddNotebookClick = { showAddNotebookDialog = true }
+                        )
+                    }
+
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(32.dp)
+                            FilterChip(
+                                selected = notebookFilter == null,
+                                onClick = { notebookFilter = null },
+                                shape = RoundedCornerShape(999.dp),
+                                label = { Text("All (${data.notebooksTotal})") }
                             )
-                            Text(
-                                text = "No notebooks in this filter",
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = "Switch filter or tap Add Subject Notebook above.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            NotebookStatus.entries.forEach { st ->
+                                val count = data.notebooks.count { NotebookStatus.fromRaw(it.status) == st }
+                                FilterChip(
+                                    selected = notebookFilter == st,
+                                    onClick = { notebookFilter = if (notebookFilter == st) null else st },
+                                    shape = RoundedCornerShape(999.dp),
+                                    label = { Text("${st.label} ($count)") }
+                                )
+                            }
+                        }
+                    }
+
+                    if (filteredNotebooks.isEmpty()) {
+                        item {
+                            SoftCard {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.tertiary,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                    Text(
+                                        text = "No notebooks in this filter",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = "Switch filter or tap Add Subject Notebook above.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        items(filteredNotebooks, key = { it.id }) { notebook ->
+                            SubjectNotebookCard(
+                                notebook = notebook,
+                                profileAccent = data.profile.accentColor,
+                                onStatusChange = { status -> onUpdateNotebookStatus(notebook, status) },
+                                onAdjustChapters = { delta -> onAdjustNotebookChapters(notebook, delta) },
+                                onEditNotes = { editingNotebookNotes = notebook },
+                                onDelete = if (notebook.isCustom) {
+                                    { onDeleteSubjectNotebook(notebook.id) }
+                                } else null
                             )
                         }
                     }
-                }
-            } else {
-                items(filteredNotebooks, key = { it.id }) { notebook ->
-                    SubjectNotebookCard(
-                        notebook = notebook,
-                        profileAccent = data.profile.accentColor,
-                        onStatusChange = { status -> onUpdateNotebookStatus(notebook, status) },
-                        onAdjustChapters = { delta -> onAdjustNotebookChapters(notebook, delta) },
-                        onEditNotes = { editingNotebookNotes = notebook },
-                        onDelete = if (notebook.isCustom) {
-                            { onDeleteSubjectNotebook(notebook.id) }
-                        } else null
-                    )
+
+                    item { Spacer(Modifier.height(12.dp)) }
                 }
             }
+
+            else -> {
+                RevisionScreen(
+                    data = data,
+                    onToggleMastered = onToggleMastered,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
-
-        item { Spacer(Modifier.height(12.dp)) }
-    }
-}
-
-@Composable
-private fun SyllabusSubPill(
-    label: String,
-    selected: Boolean,
-    accentColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(999.dp),
-        color = if (selected) accentColor else Color.Transparent
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 10.dp, horizontal = 8.dp)
-        )
     }
 }
 
@@ -576,11 +552,16 @@ fun SubjectDetailScreen(
                             contentDescription = "Back to subjects"
                         )
                     }
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
                         Text(
                             text = "${data.profile.displayName} • ${subject.shortTitle}",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (summary != null) {
                             Text(

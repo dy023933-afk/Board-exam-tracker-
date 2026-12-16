@@ -17,15 +17,15 @@ import androidx.compose.ui.unit.dp
 private val DarkColorScheme = darkColorScheme(
     primary = VelvetIndigo,
     onPrimary = VelvetBg,
-    primaryContainer = Color(0xFF2B3563),
-    onPrimaryContainer = Color(0xFFE0E7FF),
+    primaryContainer = Color(0xFF28315E),
+    onPrimaryContainer = Color(0xFFE5EAFF),
     secondary = VelvetApricot,
-    onSecondary = Color(0xFF3E1D04),
-    secondaryContainer = Color(0xFF5A3114),
+    onSecondary = Color(0xFF3A1E0C),
+    secondaryContainer = Color(0xFF52321E),
     onSecondaryContainer = SoftApricotContainer,
     tertiary = VelvetMint,
-    onTertiary = Color(0xFF052E1E),
-    tertiaryContainer = Color(0xFF134834),
+    onTertiary = Color(0xFF072D21),
+    tertiaryContainer = Color(0xFF174738),
     onTertiaryContainer = SoftMintContainer,
     background = VelvetBg,
     onBackground = VelvetInk,
@@ -33,9 +33,9 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = VelvetInk,
     surfaceVariant = VelvetCardHigh,
     onSurfaceVariant = VelvetInkSecondary,
-    outline = Color(0xFF313A54),
-    error = VelvetRose,
-    onError = Color(0xFF4A0A1A)
+    outline = Color(0xFF30364B),
+    error = Color(0xFFF499A4),
+    onError = Color(0xFF4A0E18)
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -58,17 +58,17 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = SoftLavenderSurface,
     onSurfaceVariant = SoftInkSecondary,
     outline = SoftBorder,
-    error = SoftRose,
+    error = SoftErrorCrimson,
     onError = Color.White,
-    errorContainer = SoftRoseContainer,
-    onErrorContainer = SoftRoseText
+    errorContainer = SoftErrorContainer,
+    onErrorContainer = SoftErrorText
 )
 
 val AppShapes = Shapes(
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(26.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(34.dp)
 )
 
 @Composable

@@ -90,18 +90,9 @@ fun RevisionScreen(
         modifier = modifier
             .fillMaxSize()
             .testTag("revision_screen"),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item {
-            SoftSectionHeader(
-                icon = Icons.Filled.Style,
-                title = "${data.profile.displayName}'s Quick Revision",
-                subtitle = "BK formats, formulas, laws & letter templates",
-                accentColor = data.profile.accentColor
-            )
-        }
-
         // Mastery summary bar
         item {
             SoftCard(containerColor = data.profile.softContainerColor.copy(alpha = 0.65f)) {
