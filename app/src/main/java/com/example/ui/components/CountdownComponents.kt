@@ -54,10 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.HscDefaults
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.SoftApricot
-import com.example.ui.theme.SoftApricotDeep
-import com.example.ui.theme.SoftIndigo
-import com.example.ui.theme.SoftIndigoLight
+import com.example.ui.theme.LocalThemeAccents
 import com.example.viewmodel.CountdownBreakdown
 import com.example.viewmodel.HscDashboardData
 import java.util.Calendar
@@ -79,6 +76,7 @@ fun DualExamCountdownSection(
         CountdownBreakdown.fromRemainingMillis(writtenMillis, nowMillis)
     }
 
+    val themeAccents = LocalThemeAccents.current
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -87,7 +85,7 @@ fun DualExamCountdownSection(
             icon = Icons.Filled.Timer,
             title = "Exam Countdowns",
             subtitle = "Live ulta timer for Oral & Written Boards",
-            accentColor = SoftApricot,
+            accentColor = MaterialTheme.colorScheme.secondary,
             trailing = {
                 FilledTonalButton(
                     onClick = onEditScheduleClick,
@@ -110,7 +108,7 @@ fun DualExamCountdownSection(
             dateSubtitle = HscDefaults.formatDateTimeDisplay(oralMillis),
             icon = Icons.Filled.RecordVoiceOver,
             countdown = oralCountdown,
-            gradientColors = listOf(SoftApricotDeep, SoftApricot),
+            gradientColors = listOf(themeAccents.oralGradientStart, themeAccents.oralGradientEnd),
             badgeText = if (oralCountdown.isReached) "EXAM DAY" else "${oralCountdown.days}D LEFT",
             modifier = Modifier.testTag("oral_countdown_card")
         )
@@ -120,7 +118,7 @@ fun DualExamCountdownSection(
             dateSubtitle = HscDefaults.formatDateTimeDisplay(writtenMillis),
             icon = Icons.Filled.School,
             countdown = writtenCountdown,
-            gradientColors = listOf(SoftIndigo, SoftIndigoLight),
+            gradientColors = listOf(themeAccents.writtenGradientStart, themeAccents.writtenGradientEnd),
             badgeText = if (writtenCountdown.isReached) "BOARD DAY" else "${writtenCountdown.days}D LEFT",
             modifier = Modifier.testTag("written_countdown_card")
         )
@@ -261,7 +259,8 @@ fun OverallSyllabusHeroCard(
 ) {
     val pct = data.overallPercent.roundToInt().coerceIn(0, 100)
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
-    val accentColor = data.profile.accentColor
+    val accentColor = data.profile.themedAccentColor()
+    val containerColor = data.profile.themedContainerColor()
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
 
     SoftCard(modifier = modifier) {
@@ -340,7 +339,7 @@ fun OverallSyllabusHeroCard(
             }
 
             Surface(
-                color = data.profile.softContainerColor.copy(alpha = 0.65f),
+                color = containerColor.copy(alpha = 0.65f),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -384,7 +383,7 @@ fun OverallSyllabusHeroCard(
                     text = "Open ${data.profile.displayName}'s Daily % Report",
                     icon = Icons.AutoMirrored.Filled.ArrowForward,
                     onClick = onViewReportsClick,
-                    containerColor = data.profile.softContainerColor,
+                    containerColor = containerColor,
                     contentColor = accentColor
                 )
             }

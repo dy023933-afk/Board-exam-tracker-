@@ -350,6 +350,35 @@ class HscRepository(
         }
     }
 
+    suspend fun updateChapterDetails(
+        chapterId: String,
+        chapterNumber: Int,
+        title: String,
+        weightageMarks: Int
+    ): Result<Unit> {
+        return try {
+            require(chapterId.isNotBlank()) { "Chapter ID required" }
+            val cleanTitle = title.trim().take(140)
+            require(cleanTitle.isNotEmpty()) { "Chapter name cannot be empty" }
+            val existing = dao.getChapterByIdOnce(chapterId)
+                ?: return Result.failure(IllegalArgumentException("Chapter not found"))
+            dao.upsertChapter(
+                existing.copy(
+                    chapterNumber = chapterNumber.coerceIn(1, 999),
+                    title = cleanTitle,
+                    weightageMarks = weightageMarks.coerceIn(0, 100),
+                    updatedAtMillis = System.currentTimeMillis()
+                )
+            )
+            refreshHomeWidget()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteChapter(chapterId: String): Result<Unit> {
         return try {
             require(chapterId.isNotBlank()) { "Chapter ID required" }
@@ -528,6 +557,13 @@ class HscRepository(
 
     suspend fun updateSubjectNotebook(notebook: SubjectNotebook): Result<Unit> {
         return try {
+            val cleanName = notebook.subjectName
+                .replace("\n", " ")
+                .trim()
+                .take(60)
+                .ifEmpty { "Subject Notebook" }
+            val cleanCode = notebook.subjectCode.trim().take(6).ifEmpty { "SUB" }
+            val cleanType = notebook.notebookType.trim().take(40).ifEmpty { "Fair Notebook" }
             val safeTotal = notebook.totalChapters.coerceIn(1, 200)
             val safeDone = notebook.completedChapters.coerceIn(0, safeTotal)
             val resolvedStatus = when {
@@ -537,6 +573,9 @@ class HscRepository(
             }
             dao.upsertSubjectNotebook(
                 notebook.copy(
+                    subjectName = cleanName,
+                    subjectCode = cleanCode,
+                    notebookType = cleanType,
                     completedChapters = safeDone,
                     totalChapters = safeTotal,
                     status = resolvedStatus,

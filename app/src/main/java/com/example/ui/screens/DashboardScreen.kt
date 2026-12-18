@@ -70,6 +70,7 @@ import com.example.ui.components.SoftFullButton
 import com.example.ui.components.SoftSectionHeader
 import com.example.ui.components.SoftTonalFullButton
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalThemeAccents
 import com.example.viewmodel.DualStudentState
 import com.example.viewmodel.HscDashboardData
 import java.util.Locale
@@ -158,7 +159,7 @@ fun DashboardScreen(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.sp,
                         letterSpacing = 1.1.sp,
-                        color = profile.accentColor
+                        color = profile.themedAccentColor()
                     )
                     Text(
                         text = "${profile.displayName}'s Study Desk",
@@ -223,12 +224,13 @@ fun DashboardScreen(
                 if (nextChapter != null) {
                     val subject = SubjectInfo.fromCode(nextChapter.subjectCode)
                     val currentStatus = ChapterStatus.fromRaw(nextChapter.status)
+                    val subjectAccent = subject.themedAccentColor()
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SoftSectionHeader(
                             icon = Icons.Filled.Bolt,
                             title = "Up Next",
                             subtitle = "Best next topic for ${profile.displayName}",
-                            accentColor = subject.accentColor
+                            accentColor = subjectAccent
                         )
                         SoftCard(
                             modifier = Modifier
@@ -242,13 +244,13 @@ fun DashboardScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Surface(
-                                        color = subject.accentColor.copy(alpha = 0.14f),
+                                        color = subjectAccent.copy(alpha = 0.14f),
                                         shape = RoundedCornerShape(999.dp)
                                     ) {
                                         Text(
                                             text = "${subject.shortTitle} • Ch ${nextChapter.chapterNumber}",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = subject.accentColor,
+                                            color = subjectAccent,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                         )
@@ -272,8 +274,8 @@ fun DashboardScreen(
                                         SoftTonalFullButton(
                                             text = "Start",
                                             icon = Icons.Filled.PlayArrow,
-                                            containerColor = subject.accentColor.copy(alpha = 0.14f),
-                                            contentColor = subject.accentColor,
+                                            containerColor = subjectAccent.copy(alpha = 0.14f),
+                                            contentColor = subjectAccent,
                                             onClick = {
                                                 onUpdateChapterStatus(nextChapter.id, ChapterStatus.IN_PROGRESS)
                                             },
@@ -299,12 +301,13 @@ fun DashboardScreen(
 
         // 5. Daily Study Check-in Card
         item {
+            val profileAccent = profile.themedAccentColor()
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SoftSectionHeader(
                     icon = Icons.Filled.EditNote,
                     title = "Daily Study Check-In",
                     subtitle = "Log ${profile.displayName}'s study hours & notes for today",
-                    accentColor = profile.accentColor
+                    accentColor = profileAccent
                 )
 
                 SoftCard(modifier = Modifier.testTag("daily_checkin_card")) {
@@ -343,7 +346,7 @@ fun DashboardScreen(
                         }
 
                         Surface(
-                            color = profile.softContainerColor.copy(alpha = 0.55f),
+                            color = profile.themedContainerColor().copy(alpha = 0.55f),
                             shape = RoundedCornerShape(20.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -402,8 +405,8 @@ fun DashboardScreen(
                                         .fillMaxWidth()
                                         .height(8.dp)
                                         .clip(RoundedCornerShape(999.dp)),
-                                    color = if (goalRatio >= 1f) MaterialTheme.colorScheme.tertiary else profile.accentColor,
-                                    trackColor = Color.White.copy(alpha = 0.7f)
+                                    color = if (goalRatio >= 1f) MaterialTheme.colorScheme.tertiary else profileAccent,
+                                    trackColor = LocalThemeAccents.current.progressTrack
                                 )
                             }
                         }
@@ -445,6 +448,7 @@ fun DashboardScreen(
                             ) {
                                 SubjectInfo.entries.forEach { subject ->
                                     val selected = selectedSubjects.contains(subject.code)
+                                    val subjectAccent = subject.themedAccentColor()
                                     FilterChip(
                                         selected = selected,
                                         onClick = {
@@ -454,8 +458,8 @@ fun DashboardScreen(
                                         shape = RoundedCornerShape(999.dp),
                                         label = { Text(subject.code) },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = subject.accentColor.copy(alpha = 0.16f),
-                                            selectedLabelColor = subject.accentColor
+                                            selectedContainerColor = subjectAccent.copy(alpha = 0.16f),
+                                            selectedLabelColor = subjectAccent
                                         )
                                     )
                                 }
@@ -512,7 +516,7 @@ fun DashboardScreen(
                         SoftFullButton(
                             text = "Save ${profile.displayName}'s Today Status",
                             icon = Icons.Filled.Save,
-                            containerColor = profile.accentColor,
+                            containerColor = profileAccent,
                             onClick = {
                                 onSaveDailyLog(
                                     studyHours,
@@ -549,7 +553,7 @@ private fun QuickOverviewStrip(
             label = "Syllabus",
             value = "${data.overallPercent.roundToInt()}%",
             subtext = "${data.overallRemaining} Baki",
-            accent = data.profile.accentColor,
+            accent = data.profile.themedAccentColor(),
             onClick = onOpenSyllabus,
             modifier = Modifier
                 .weight(1f)
@@ -590,14 +594,15 @@ private fun QuickStatTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accents = LocalThemeAccents.current
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.24f)),
-        shadowElevation = 2.dp
+        color = accents.cardSurface,
+        border = BorderStroke(1.dp, if (accents.frostedGlassEnabled) accents.cardBorder else accent.copy(alpha = 0.24f)),
+        shadowElevation = if (accents.frostedGlassEnabled) 0.dp else 2.dp
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -650,11 +655,12 @@ private fun SoftRoundIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accents = LocalThemeAccents.current
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        color = accents.chromeSurface,
+        border = BorderStroke(1.dp, accents.cardBorder),
         modifier = modifier.size(48.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {

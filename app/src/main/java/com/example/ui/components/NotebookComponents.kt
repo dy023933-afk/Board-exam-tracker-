@@ -14,11 +14,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,6 +54,7 @@ import com.example.model.NotebookStatus
 import com.example.model.SubjectInfo
 import com.example.model.SubjectNotebook
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalThemeAccents
 import com.example.viewmodel.HscDashboardData
 import kotlin.math.roundToInt
 
@@ -65,10 +68,12 @@ fun NotebookSummaryHeroCard(
     val done = data.notebooksCompleted
     val remaining = data.notebooksRemaining
     val pct = ((done * 100.0) / total).roundToInt()
+    val profileAccent = data.profile.themedAccentColor()
+    val profileContainer = data.profile.themedContainerColor()
 
     SoftCard(
         modifier = modifier.testTag("notebook_summary_card"),
-        containerColor = data.profile.softContainerColor.copy(alpha = 0.65f)
+        containerColor = profileContainer.copy(alpha = 0.65f)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
@@ -82,7 +87,7 @@ fun NotebookSummaryHeroCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Surface(
-                        color = data.profile.accentColor.copy(alpha = 0.16f),
+                        color = profileAccent.copy(alpha = 0.16f),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.size(40.dp)
                     ) {
@@ -90,7 +95,7 @@ fun NotebookSummaryHeroCard(
                             Icon(
                                 imageVector = Icons.Filled.Book,
                                 contentDescription = null,
-                                tint = data.profile.accentColor,
+                                tint = profileAccent,
                                 modifier = Modifier.size(21.dp)
                             )
                         }
@@ -113,7 +118,7 @@ fun NotebookSummaryHeroCard(
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp,
-                    color = data.profile.accentColor
+                    color = profileAccent
                 )
             }
 
@@ -123,14 +128,14 @@ fun NotebookSummaryHeroCard(
                     .fillMaxWidth()
                     .height(9.dp)
                     .clip(RoundedCornerShape(999.dp)),
-                color = data.profile.accentColor,
-                trackColor = Color.White.copy(alpha = 0.78f)
+                color = profileAccent,
+                trackColor = LocalThemeAccents.current.progressTrack
             )
 
             SoftFullButton(
                 text = "Add Subject Notebook",
                 icon = Icons.Filled.Add,
-                containerColor = data.profile.accentColor,
+                containerColor = profileAccent,
                 onClick = onAddNotebookClick,
                 modifier = Modifier.testTag("add_subject_notebook_button")
             )
@@ -144,13 +149,13 @@ fun SubjectNotebookCard(
     profileAccent: Color,
     onStatusChange: (NotebookStatus) -> Unit,
     onAdjustChapters: (Int) -> Unit,
-    onEditNotes: () -> Unit,
+    onEditDetails: () -> Unit,
     onDelete: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val currentStatus = NotebookStatus.fromRaw(notebook.status)
     val matchedSubject = SubjectInfo.entries.firstOrNull { it.code == notebook.subjectCode }
-    val accent = matchedSubject?.accentColor ?: profileAccent
+    val accent = matchedSubject?.themedAccentColor() ?: profileAccent
     val pct = if (notebook.totalChapters > 0) {
         ((notebook.completedChapters * 100.0) / notebook.totalChapters).roundToInt()
     } else 0
@@ -161,7 +166,7 @@ fun SubjectNotebookCard(
         borderColor = if (currentStatus == NotebookStatus.COMPLETED) {
             MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f)
         } else {
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+            LocalThemeAccents.current.cardBorder
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -207,11 +212,15 @@ fun SubjectNotebookCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onEditNotes) {
+                    IconButton(
+                        onClick = onEditDetails,
+                        modifier = Modifier.testTag("edit_notebook_${notebook.id}")
+                    ) {
                         Icon(
-                            imageVector = Icons.Filled.EditNote,
-                            contentDescription = "Edit notebook note",
-                            tint = if (notebook.notes.isNotBlank()) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = "Edit subject name, chapters and note",
+                            tint = accent,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     if (onDelete != null) {
@@ -219,7 +228,8 @@ fun SubjectNotebookCard(
                             Icon(
                                 imageVector = Icons.Filled.DeleteOutline,
                                 contentDescription = "Delete subject notebook",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -321,13 +331,14 @@ fun SubjectNotebookCard(
                         } else {
                             accent
                         },
-                        trackColor = Color.White.copy(alpha = 0.7f)
+                        trackColor = LocalThemeAccents.current.progressTrack
                     )
                 }
             }
 
             if (notebook.notes.isNotBlank()) {
                 Surface(
+                    onClick = onEditDetails,
                     color = accent.copy(alpha = 0.08f),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -342,6 +353,121 @@ fun SubjectNotebookCard(
             }
         }
     }
+}
+
+@Composable
+fun EditSubjectNotebookDialog(
+    notebook: SubjectNotebook,
+    onDismiss: () -> Unit,
+    onSave: (subjectName: String, notebookType: String, completedChapters: Int, totalChapters: Int, notes: String) -> Unit
+) {
+    var subjectName by remember(notebook.id) {
+        mutableStateOf(notebook.subjectName.replace("\n", " ").trim())
+    }
+    var notebookType by remember(notebook.id) { mutableStateOf(notebook.notebookType) }
+    var completedText by remember(notebook.id) { mutableStateOf(notebook.completedChapters.toString()) }
+    var totalText by remember(notebook.id) { mutableStateOf(notebook.totalChapters.toString()) }
+    var notesDraft by remember(notebook.id) { mutableStateOf(notebook.notes) }
+
+    val totalParsed = totalText.toIntOrNull() ?: 0
+    val isValid = subjectName.trim().isNotEmpty() && totalParsed in 1..200
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(26.dp),
+        title = { Text("Edit Notebook") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = subjectName,
+                    onValueChange = { if (it.length <= 60) subjectName = it },
+                    label = { Text("Subject Name") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_notebook_subject_input")
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Notebook Type",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Fair Notebook", "Practical Journal", "Assignment", "Homework").forEach { type ->
+                            FilterChip(
+                                selected = notebookType == type,
+                                onClick = { notebookType = type },
+                                shape = RoundedCornerShape(999.dp),
+                                label = { Text(type) }
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = completedText,
+                        onValueChange = { if (it.length <= 3) completedText = it.filter(Char::isDigit) },
+                        label = { Text("Done Ch.") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("edit_notebook_done_input")
+                    )
+                    OutlinedTextField(
+                        value = totalText,
+                        onValueChange = { if (it.length <= 3) totalText = it.filter(Char::isDigit) },
+                        label = { Text("Total Ch.") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("edit_notebook_total_input")
+                    )
+                }
+
+                OutlinedTextField(
+                    value = notesDraft,
+                    onValueChange = { if (it.length <= 250) notesDraft = it },
+                    label = { Text("Pending pages or remarks") },
+                    maxLines = 3,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_notebook_notes_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = isValid,
+                shape = RoundedCornerShape(14.dp),
+                onClick = {
+                    val safeTotal = totalParsed.coerceIn(1, 200)
+                    val safeDone = (completedText.toIntOrNull() ?: 0).coerceIn(0, safeTotal)
+                    onSave(subjectName.trim(), notebookType, safeDone, safeTotal, notesDraft)
+                },
+                modifier = Modifier.testTag("confirm_edit_notebook_button")
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable
@@ -398,6 +524,7 @@ fun AddSubjectNotebookDialog(
                     onValueChange = { if (it.length <= 3) totalChaptersText = it.filter(Char::isDigit) },
                     label = { Text("Total Chapters / Parts in Notebook") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()

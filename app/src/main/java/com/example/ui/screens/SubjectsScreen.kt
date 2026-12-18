@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -59,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,6 +72,7 @@ import com.example.model.SubjectInfo
 import com.example.model.SubjectNotebook
 import com.example.model.SyllabusChapter
 import com.example.ui.components.AddSubjectNotebookDialog
+import com.example.ui.components.EditSubjectNotebookDialog
 import com.example.ui.components.NotebookSummaryHeroCard
 import com.example.ui.components.OverallSyllabusHeroCard
 import com.example.ui.components.SoftCard
@@ -78,6 +82,8 @@ import com.example.ui.components.SoftTonalFullButton
 import com.example.ui.components.StatMiniChip
 import com.example.ui.components.SubjectNotebookCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalThemeAccents
+import com.example.ui.theme.contrastingForeground
 import com.example.viewmodel.HscDashboardData
 import com.example.viewmodel.SubjectProgressSummary
 
@@ -89,14 +95,14 @@ fun SubjectsOverviewScreen(
     onSelectSubject: (SubjectInfo) -> Unit,
     onUpdateNotebookStatus: (SubjectNotebook, NotebookStatus) -> Unit,
     onAdjustNotebookChapters: (SubjectNotebook, Int) -> Unit,
-    onSaveNotebookNotes: (SubjectNotebook, String) -> Unit,
+    onUpdateNotebookDetails: (SubjectNotebook, String, String, Int, Int, String) -> Unit,
     onAddSubjectNotebook: (String, String, Int) -> Unit,
     onDeleteSubjectNotebook: (String) -> Unit,
     onToggleMastered: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showAddNotebookDialog by remember { mutableStateOf(false) }
-    var editingNotebookNotes by remember { mutableStateOf<SubjectNotebook?>(null) }
+    var editingNotebook by remember { mutableStateOf<SubjectNotebook?>(null) }
     var notebookFilter by remember { mutableStateOf<NotebookStatus?>(null) }
 
     if (showAddNotebookDialog) {
@@ -110,34 +116,14 @@ fun SubjectsOverviewScreen(
         )
     }
 
-    if (editingNotebookNotes != null) {
-        val target = editingNotebookNotes!!
-        var draft by remember(target.id) { mutableStateOf(target.notes) }
-        AlertDialog(
-            onDismissRequest = { editingNotebookNotes = null },
-            shape = RoundedCornerShape(26.dp),
-            title = { Text("${target.subjectName} Notebook Note") },
-            text = {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { if (it.length <= 250) draft = it },
-                    label = { Text("Pending pages, submission date or remarks") },
-                    maxLines = 4,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onSaveNotebookNotes(target, draft)
-                        editingNotebookNotes = null
-                    },
-                    shape = RoundedCornerShape(14.dp)
-                ) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingNotebookNotes = null }) { Text("Cancel") }
+    if (editingNotebook != null) {
+        val target = editingNotebook!!
+        EditSubjectNotebookDialog(
+            notebook = target,
+            onDismiss = { editingNotebook = null },
+            onSave = { name, type, done, total, notes ->
+                onUpdateNotebookDetails(target, name, type, done, total, notes)
+                editingNotebook = null
             }
         )
     }
@@ -148,6 +134,7 @@ fun SubjectsOverviewScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
+        val profileAccent = data.profile.themedAccentColor()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -162,13 +149,13 @@ fun SubjectsOverviewScreen(
                     2 -> "${data.masteredFlashcardIds.size}/${com.example.model.HscDefaults.flashcardsSeed.size} flashcards mastered"
                     else -> "${data.overallDone} done • ${data.overallRemaining} baki chapters"
                 },
-                accentColor = data.profile.accentColor
+                accentColor = profileAccent
             )
 
             SoftSegmentedTabs(
                 tabs = listOf("Chapters", "Notebooks", "Flashcards"),
                 selectedIndex = selectedStudySubTab,
-                accentColor = data.profile.accentColor,
+                accentColor = profileAccent,
                 onSelectTab = onSelectStudySubTab,
                 testTags = listOf("syllabus_tab_chapters", "syllabus_tab_notebooks", "syllabus_tab_flashcards")
             )
@@ -265,10 +252,10 @@ fun SubjectsOverviewScreen(
                         items(filteredNotebooks, key = { it.id }) { notebook ->
                             SubjectNotebookCard(
                                 notebook = notebook,
-                                profileAccent = data.profile.accentColor,
+                                profileAccent = profileAccent,
                                 onStatusChange = { status -> onUpdateNotebookStatus(notebook, status) },
                                 onAdjustChapters = { delta -> onAdjustNotebookChapters(notebook, delta) },
-                                onEditNotes = { editingNotebookNotes = notebook },
+                                onEditDetails = { editingNotebook = notebook },
                                 onDelete = if (notebook.isCustom) {
                                     { onDeleteSubjectNotebook(notebook.id) }
                                 } else null
@@ -298,6 +285,7 @@ private fun SubjectOverviewCard(
     onClick: () -> Unit
 ) {
     val totalPending = (summary.total - summary.done).coerceAtLeast(0)
+    val subjectAccent = summary.subject.themedAccentColor()
     SoftCard(
         modifier = Modifier.testTag("subject_card_${summary.subject.code}")
     ) {
@@ -313,7 +301,7 @@ private fun SubjectOverviewCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Surface(
-                        color = summary.subject.accentColor.copy(alpha = 0.14f),
+                        color = subjectAccent.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.size(48.dp)
                     ) {
@@ -323,7 +311,7 @@ private fun SubjectOverviewCard(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
-                                color = summary.subject.accentColor
+                                color = subjectAccent
                             )
                         }
                     }
@@ -347,7 +335,7 @@ private fun SubjectOverviewCard(
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 19.sp,
-                    color = summary.subject.accentColor
+                    color = subjectAccent
                 )
             }
 
@@ -357,7 +345,7 @@ private fun SubjectOverviewCard(
                     .fillMaxWidth()
                     .height(8.dp)
                     .clip(RoundedCornerShape(999.dp)),
-                color = summary.subject.accentColor,
+                color = subjectAccent,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant
             )
 
@@ -386,8 +374,8 @@ private fun SubjectOverviewCard(
                 text = "Open ${summary.subject.shortTitle} Chapters",
                 icon = Icons.AutoMirrored.Filled.ArrowForward,
                 onClick = onClick,
-                containerColor = summary.subject.accentColor.copy(alpha = 0.13f),
-                contentColor = summary.subject.accentColor
+                containerColor = subjectAccent.copy(alpha = 0.13f),
+                contentColor = subjectAccent
             )
         }
     }
@@ -410,11 +398,14 @@ fun SubjectDetailScreen(
     onToggleOralReady: (String, Boolean) -> Unit,
     onSaveNotes: (String, String) -> Unit,
     onAddChapter: (SubjectInfo, String, Int, Int) -> Unit,
+    onUpdateChapterDetails: (String, Int, String, Int) -> Unit,
     onDeleteChapter: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val chapters = remember(data.chapters, subject) {
-        data.chapters.filter { it.subjectCode == subject.code }
+        data.chapters
+            .filter { it.subjectCode == subject.code }
+            .sortedWith(compareBy({ it.chapterNumber }, { it.id }))
     }
     val summary = remember(data.subjectSummaries, subject) {
         data.subjectSummaries.firstOrNull { it.subject == subject }
@@ -422,6 +413,7 @@ fun SubjectDetailScreen(
 
     var filter by remember { mutableStateOf(ChapterFilter.ALL) }
     var editingNotesChapter by remember { mutableStateOf<SyllabusChapter?>(null) }
+    var editingChapter by remember { mutableStateOf<SyllabusChapter?>(null) }
     var showAddChapterDialog by remember { mutableStateOf(false) }
 
     val filteredChapters = remember(chapters, filter) {
@@ -471,29 +463,115 @@ fun SubjectDetailScreen(
         )
     }
 
+    if (editingChapter != null) {
+        val target = editingChapter!!
+        var numberDraft by remember(target.id) { mutableStateOf(target.chapterNumber.toString()) }
+        var titleDraft by remember(target.id) { mutableStateOf(target.title) }
+        var marksDraft by remember(target.id) { mutableStateOf(target.weightageMarks.toString()) }
+        val parsedNum = numberDraft.toIntOrNull() ?: 0
+
+        AlertDialog(
+            onDismissRequest = { editingChapter = null },
+            shape = RoundedCornerShape(26.dp),
+            title = { Text("Edit Chapter • ${subject.shortTitle}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = numberDraft,
+                            onValueChange = { if (it.length <= 3) numberDraft = it.filter(Char::isDigit) },
+                            label = { Text("Chapter No.") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("edit_chapter_number_input")
+                        )
+                        OutlinedTextField(
+                            value = marksDraft,
+                            onValueChange = { if (it.length <= 3) marksDraft = it.filter(Char::isDigit) },
+                            label = { Text("Marks") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("edit_chapter_marks_input")
+                        )
+                    }
+                    OutlinedTextField(
+                        value = titleDraft,
+                        onValueChange = { if (it.length <= 140) titleDraft = it },
+                        label = { Text("Chapter / Topic Name") },
+                        maxLines = 3,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_chapter_title_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = titleDraft.trim().isNotEmpty() && parsedNum in 1..999,
+                    shape = RoundedCornerShape(14.dp),
+                    onClick = {
+                        val marks = marksDraft.toIntOrNull()?.coerceIn(0, 100) ?: target.weightageMarks
+                        onUpdateChapterDetails(target.id, parsedNum, titleDraft.trim(), marks)
+                        editingChapter = null
+                    },
+                    modifier = Modifier.testTag("confirm_edit_chapter_button")
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingChapter = null }) { Text("Cancel") }
+            }
+        )
+    }
+
     if (showAddChapterDialog) {
+        val nextNum = (chapters.maxOfOrNull { it.chapterNumber } ?: 0) + 1
+        var numberText by remember { mutableStateOf(nextNum.toString()) }
         var title by remember { mutableStateOf("") }
         var marksText by remember { mutableStateOf("8") }
-        val nextNum = (chapters.maxOfOrNull { it.chapterNumber } ?: 0) + 1
         AlertDialog(
             onDismissRequest = { showAddChapterDialog = false },
             shape = RoundedCornerShape(26.dp),
             title = { Text("Add Topic for ${data.profile.displayName}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = numberText,
+                            onValueChange = { if (it.length <= 3) numberText = it.filter(Char::isDigit) },
+                            label = { Text("Chapter No.") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = marksText,
+                            onValueChange = { if (it.length <= 3) marksText = it.filter(Char::isDigit) },
+                            label = { Text("Marks") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     OutlinedTextField(
                         value = title,
                         onValueChange = { if (it.length <= 140) title = it },
                         label = { Text("Topic / Chapter name") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = marksText,
-                        onValueChange = { if (it.length <= 3) marksText = it.filter(Char::isDigit) },
-                        label = { Text("Board weightage marks") },
-                        singleLine = true,
+                        maxLines = 3,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -504,8 +582,9 @@ fun SubjectDetailScreen(
                     enabled = title.trim().isNotEmpty(),
                     shape = RoundedCornerShape(14.dp),
                     onClick = {
+                        val num = numberText.toIntOrNull()?.coerceIn(1, 999) ?: nextNum
                         val marks = marksText.toIntOrNull()?.coerceIn(0, 100) ?: 8
-                        onAddChapter(subject, title.trim(), nextNum, marks)
+                        onAddChapter(subject, title.trim(), num, marks)
                         showAddChapterDialog = false
                     }
                 ) { Text("Add") }
@@ -516,14 +595,16 @@ fun SubjectDetailScreen(
         )
     }
 
+    val subjectAccent = subject.themedAccentColor()
+    val accents = LocalThemeAccents.current
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = if (accents.hasWallpaper) Color.Transparent else MaterialTheme.colorScheme.background,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showAddChapterDialog = true },
-                containerColor = subject.accentColor,
-                contentColor = Color.White,
+                containerColor = subjectAccent,
+                contentColor = subjectAccent.contrastingForeground(),
                 shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.testTag("add_chapter_fab")
             ) {
@@ -582,7 +663,7 @@ fun SubjectDetailScreen(
                             .fillMaxWidth()
                             .height(9.dp)
                             .clip(RoundedCornerShape(999.dp)),
-                        color = subject.accentColor,
+                        color = subjectAccent,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant
                     )
                 }
@@ -634,11 +715,12 @@ fun SubjectDetailScreen(
                 items(filteredChapters, key = { it.id }) { chapter ->
                     ChapterItemCard(
                         chapter = chapter,
-                        accentColor = subject.accentColor,
+                        accentColor = subjectAccent,
                         onStatusChange = { newStatus -> onUpdateStatus(chapter.id, newStatus) },
                         onToggleRevised = { onToggleRevised(chapter.id, !chapter.revised) },
                         onToggleOralReady = { onToggleOralReady(chapter.id, !chapter.oralReady) },
                         onEditNotes = { editingNotesChapter = chapter },
+                        onEditChapter = { editingChapter = chapter },
                         onDelete = if (chapter.id.contains("_custom_")) {
                             { onDeleteChapter(chapter.id) }
                         } else null
@@ -659,6 +741,7 @@ private fun ChapterItemCard(
     onToggleRevised: () -> Unit,
     onToggleOralReady: () -> Unit,
     onEditNotes: () -> Unit,
+    onEditChapter: () -> Unit,
     onDelete: (() -> Unit)?
 ) {
     val currentStatus = ChapterStatus.fromRaw(chapter.status)
@@ -707,14 +790,27 @@ private fun ChapterItemCard(
                     )
                 }
 
-                if (onDelete != null) {
-                    IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onEditChapter,
+                        modifier = Modifier.testTag("edit_chapter_${chapter.id}")
+                    ) {
                         Icon(
-                            imageVector = Icons.Filled.DeleteOutline,
-                            contentDescription = "Delete custom chapter",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = "Edit chapter name and number",
+                            tint = accentColor,
+                            modifier = Modifier.size(19.dp)
                         )
+                    }
+                    if (onDelete != null) {
+                        IconButton(onClick = onDelete) {
+                            Icon(
+                                imageVector = Icons.Filled.DeleteOutline,
+                                contentDescription = "Delete custom chapter",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                 }
             }

@@ -346,6 +346,14 @@ class HscDashboardViewModel(
         }
     }
 
+    fun updateChapterDetails(chapterId: String, chapterNumber: Int, title: String, marks: Int) {
+        viewModelScope.launch {
+            repository.updateChapterDetails(chapterId, chapterNumber, title, marks)
+                .onSuccess { _actionMessage.value = "Chapter updated" }
+                .onFailure { _actionMessage.value = "Could not update chapter: ${it.localizedMessage}" }
+        }
+    }
+
     fun deleteChapter(chapterId: String) {
         viewModelScope.launch {
             repository.deleteChapter(chapterId)
@@ -602,6 +610,51 @@ class HscDashboardViewModel(
             repository.updateSubjectNotebook(notebook.copy(notes = notes))
                 .onSuccess { _actionMessage.value = "Notebook note saved" }
                 .onFailure { _actionMessage.value = "Failed to save note" }
+        }
+    }
+
+    fun updateNotebookDetails(
+        notebook: SubjectNotebook,
+        subjectName: String,
+        notebookType: String,
+        completedChapters: Int,
+        totalChapters: Int,
+        notes: String
+    ) {
+        val cleanName = subjectName.replace("\n", " ").trim().take(60)
+        if (cleanName.isEmpty()) {
+            _actionMessage.value = "Subject name cannot be empty"
+            return
+        }
+        val safeTotal = totalChapters.coerceIn(1, 200)
+        val safeDone = completedChapters.coerceIn(0, safeTotal)
+        val nextStatus = when {
+            safeDone >= safeTotal -> NotebookStatus.COMPLETED
+            safeDone > 0 -> NotebookStatus.WRITING
+            else -> NotebookStatus.BAKI
+        }
+        val nextCode = if (notebook.isCustom) {
+            cleanName.uppercase()
+                .filter { it.isLetterOrDigit() }
+                .take(4)
+                .ifEmpty { notebook.subjectCode }
+        } else {
+            notebook.subjectCode
+        }
+        viewModelScope.launch {
+            repository.updateSubjectNotebook(
+                notebook.copy(
+                    subjectName = cleanName,
+                    subjectCode = nextCode,
+                    notebookType = notebookType.trim().take(40).ifEmpty { "Fair Notebook" },
+                    completedChapters = safeDone,
+                    totalChapters = safeTotal,
+                    status = nextStatus.name,
+                    notes = notes
+                )
+            )
+                .onSuccess { _actionMessage.value = "Notebook updated" }
+                .onFailure { _actionMessage.value = "Failed to update notebook: ${it.localizedMessage}" }
         }
     }
 

@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.StudentProfile
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalThemeAccents
+import com.example.ui.theme.contrastingForeground
 import com.example.viewmodel.DualStudentState
 import com.example.viewmodel.HscDashboardData
 import java.util.Locale
@@ -53,14 +55,15 @@ fun StudentProfileSwitcherBar(
     onSelectProfile: (StudentProfile) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accents = LocalThemeAccents.current
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("profile_switcher_bar"),
         shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        tonalElevation = 2.dp
+        color = accents.chromeSurface,
+        border = BorderStroke(1.dp, accents.cardBorder),
+        tonalElevation = if (accents.frostedGlassEnabled) 0.dp else 2.dp
     ) {
         Row(
             modifier = Modifier
@@ -72,13 +75,16 @@ fun StudentProfileSwitcherBar(
                 val isSelected = dualState.selectedProfile == profile
                 val data = dualState.dataFor(profile)
                 val pct = data.overallPercent.roundToInt()
+                val profileAccent = profile.themedAccentColor()
+                val profileContainer = profile.themedContainerColor()
+                val onSelectedAccent = profileAccent.contrastingForeground()
 
                 val bgColor by animateColorAsState(
-                    targetValue = if (isSelected) profile.accentColor else Color.Transparent,
+                    targetValue = if (isSelected) profileAccent else Color.Transparent,
                     label = "profilePillBg"
                 )
                 val contentColor by animateColorAsState(
-                    targetValue = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                    targetValue = if (isSelected) onSelectedAccent else MaterialTheme.colorScheme.onSurface,
                     label = "profilePillContent"
                 )
 
@@ -103,8 +109,8 @@ fun StudentProfileSwitcherBar(
                                 .size(26.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (isSelected) Color.White.copy(alpha = 0.24f)
-                                    else profile.softContainerColor
+                                    if (isSelected) onSelectedAccent.copy(alpha = 0.2f)
+                                    else profileContainer
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -112,7 +118,7 @@ fun StudentProfileSwitcherBar(
                                 text = profile.initial,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
-                                color = if (isSelected) Color.White else profile.accentColor
+                                color = if (isSelected) onSelectedAccent else profileAccent
                             )
                         }
                         Spacer(Modifier.width(8.dp))
@@ -125,8 +131,8 @@ fun StudentProfileSwitcherBar(
                         )
                         Spacer(Modifier.width(6.dp))
                         Surface(
-                            color = if (isSelected) Color.White.copy(alpha = 0.22f)
-                            else profile.softContainerColor,
+                            color = if (isSelected) onSelectedAccent.copy(alpha = 0.18f)
+                            else profileContainer,
                             shape = RoundedCornerShape(999.dp)
                         ) {
                             Text(
@@ -134,7 +140,7 @@ fun StudentProfileSwitcherBar(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
-                                color = if (isSelected) Color.White else profile.accentColor,
+                                color = if (isSelected) onSelectedAccent else profileAccent,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
@@ -166,10 +172,14 @@ fun SoftSectionHeader(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.weight(1f)
         ) {
+            val accents = LocalThemeAccents.current
             Surface(
-                color = accentColor.copy(alpha = 0.12f),
+                color = if (accents.hasWallpaper) accents.chromeSurface else accentColor.copy(alpha = 0.12f),
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f)),
+                border = BorderStroke(
+                    1.dp,
+                    if (accents.hasWallpaper) accents.cardBorder else accentColor.copy(alpha = 0.22f)
+                ),
                 modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -208,18 +218,24 @@ fun SoftSectionHeader(
 @Composable
 fun SoftCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surface,
-    borderColor: Color = MaterialTheme.colorScheme.outline.copy(alpha = 0.85f),
+    containerColor: Color = LocalThemeAccents.current.cardSurface,
+    borderColor: Color = LocalThemeAccents.current.cardBorder,
     contentPadding: PaddingValues = PaddingValues(20.dp),
     content: @Composable () -> Unit
 ) {
+    val accents = LocalThemeAccents.current
+    val resolvedContainer = if (accents.frostedGlassEnabled && containerColor.alpha > 0.9f) {
+        containerColor.copy(alpha = 0.72f)
+    } else {
+        containerColor
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
-        color = containerColor,
+        color = resolvedContainer,
         border = BorderStroke(1.dp, borderColor),
-        tonalElevation = 1.dp,
-        shadowElevation = 3.dp
+        tonalElevation = if (accents.frostedGlassEnabled) 0.dp else 1.dp,
+        shadowElevation = accents.cardShadowElevation
     ) {
         Box(modifier = Modifier.padding(contentPadding)) {
             content()
@@ -234,7 +250,7 @@ fun SoftFullButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     containerColor: Color = MaterialTheme.colorScheme.primary,
-    contentColor: Color = Color.White,
+    contentColor: Color = containerColor.contrastingForeground(),
     enabled: Boolean = true
 ) {
     Button(
@@ -312,10 +328,12 @@ fun SoftSegmentedTabs(
     modifier: Modifier = Modifier,
     testTags: List<String> = emptyList()
 ) {
+    val accents = LocalThemeAccents.current
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        color = if (accents.frostedGlassEnabled) accents.chromeSurface
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, accents.cardBorder),
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
@@ -331,7 +349,7 @@ fun SoftSegmentedTabs(
                     label = "segTabBg"
                 )
                 val fg by animateColorAsState(
-                    targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    targetValue = if (selected) accentColor.contrastingForeground() else MaterialTheme.colorScheme.onSurfaceVariant,
                     label = "segTabFg"
                 )
                 val tag = testTags.getOrNull(index)
@@ -370,12 +388,13 @@ fun SoftRoundActionIconButton(
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurface
 ) {
+    val accents = LocalThemeAccents.current
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = 2.dp,
+        color = accents.chromeSurface,
+        border = BorderStroke(1.dp, accents.cardBorder),
+        shadowElevation = if (accents.frostedGlassEnabled) 0.dp else 2.dp,
         modifier = modifier.size(48.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {

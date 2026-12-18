@@ -87,6 +87,9 @@ interface HscDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertChapter(chapter: SyllabusChapter)
 
+    @Query("SELECT * FROM chapters WHERE id = :chapterId LIMIT 1")
+    suspend fun getChapterByIdOnce(chapterId: String): SyllabusChapter?
+
     @Query("UPDATE chapters SET status = :status, updatedAtMillis = :updatedAt WHERE id = :chapterId")
     suspend fun updateChapterStatus(chapterId: String, status: String, updatedAt: Long)
 

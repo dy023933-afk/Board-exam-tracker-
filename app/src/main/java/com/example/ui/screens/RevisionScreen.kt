@@ -59,6 +59,7 @@ import com.example.ui.components.SoftFullButton
 import com.example.ui.components.SoftSectionHeader
 import com.example.ui.components.SoftTonalFullButton
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalThemeAccents
 import com.example.viewmodel.HscDashboardData
 
 @Composable
@@ -85,6 +86,8 @@ fun RevisionScreen(
     var showAnswer by remember(activeCard?.id) { mutableStateOf(false) }
 
     val masteredCount = allCards.count { data.masteredFlashcardIds.contains(it.id) }
+    val profileAccent = data.profile.themedAccentColor()
+    val profileContainer = data.profile.themedContainerColor()
 
     LazyColumn(
         modifier = modifier
@@ -95,7 +98,7 @@ fun RevisionScreen(
     ) {
         // Mastery summary bar
         item {
-            SoftCard(containerColor = data.profile.softContainerColor.copy(alpha = 0.65f)) {
+            SoftCard(containerColor = profileContainer.copy(alpha = 0.65f)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -112,7 +115,7 @@ fun RevisionScreen(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
-                            color = data.profile.accentColor
+                            color = profileAccent
                         )
                     }
                     LinearProgressIndicator(
@@ -121,8 +124,8 @@ fun RevisionScreen(
                             .fillMaxWidth()
                             .height(8.dp)
                             .clip(RoundedCornerShape(999.dp)),
-                        color = data.profile.accentColor,
-                        trackColor = Color.White.copy(alpha = 0.75f)
+                        color = profileAccent,
+                        trackColor = LocalThemeAccents.current.progressTrack
                     )
                 }
             }
@@ -144,14 +147,15 @@ fun RevisionScreen(
                 )
                 SubjectInfo.entries.forEach { subj ->
                     val selected = selectedSubject == subj
+                    val subjAccent = subj.themedAccentColor()
                     FilterChip(
                         selected = selected,
                         onClick = { selectedSubject = if (selected) null else subj },
                         shape = RoundedCornerShape(999.dp),
                         label = { Text(subj.code) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = subj.accentColor.copy(alpha = 0.18f),
-                            selectedLabelColor = subj.accentColor
+                            selectedContainerColor = subjAccent.copy(alpha = 0.18f),
+                            selectedLabelColor = subjAccent
                         )
                     )
                 }
@@ -191,12 +195,13 @@ fun RevisionScreen(
                 }
             } else {
                 val isMastered = data.masteredFlashcardIds.contains(activeCard.id)
+                val cardAccent = activeCard.subject.themedAccentColor()
                 SoftCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(24.dp))
                         .clickable { showAnswer = !showAnswer }
                         .testTag("flashcard_deck_card"),
-                    borderColor = activeCard.subject.accentColor.copy(alpha = 0.45f)
+                    borderColor = cardAccent.copy(alpha = 0.45f)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(
@@ -205,13 +210,13 @@ fun RevisionScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
-                                color = activeCard.subject.accentColor.copy(alpha = 0.14f),
+                                color = cardAccent.copy(alpha = 0.14f),
                                 shape = RoundedCornerShape(999.dp)
                             ) {
                                 Text(
                                     text = "${activeCard.subject.code} • ${activeCard.tag}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = activeCard.subject.accentColor,
+                                    color = cardAccent,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
@@ -240,7 +245,7 @@ fun RevisionScreen(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp,
-                                    color = if (revealingAnswer) MaterialTheme.colorScheme.tertiary else activeCard.subject.accentColor
+                                    color = if (revealingAnswer) MaterialTheme.colorScheme.tertiary else cardAccent
                                 )
                                 Text(
                                     text = activeCard.frontTitle,
@@ -269,8 +274,8 @@ fun RevisionScreen(
                         SoftTonalFullButton(
                             text = if (showAnswer) "Show Question" else "Tap to Reveal Answer",
                             icon = Icons.Filled.Flip,
-                            containerColor = activeCard.subject.accentColor.copy(alpha = 0.14f),
-                            contentColor = activeCard.subject.accentColor,
+                            containerColor = cardAccent.copy(alpha = 0.14f),
+                            contentColor = cardAccent,
                             onClick = { showAnswer = !showAnswer },
                             modifier = Modifier.testTag("flashcard_flip_button")
                         )
@@ -293,7 +298,7 @@ fun RevisionScreen(
                             SoftFullButton(
                                 text = if (isMastered) "Mastered (Tap to Undo)" else "Mark Mastered",
                                 icon = Icons.Filled.CheckCircle,
-                                containerColor = if (isMastered) MaterialTheme.colorScheme.tertiary else data.profile.accentColor,
+                                containerColor = if (isMastered) MaterialTheme.colorScheme.tertiary else profileAccent,
                                 onClick = {
                                     onToggleMastered(activeCard.id, !isMastered)
                                     if (!isMastered && safeIndex < filteredCards.lastIndex) {
@@ -356,16 +361,19 @@ private fun FlashcardQuickRow(
     isMastered: Boolean,
     onSelect: () -> Unit
 ) {
+    val cardAccent = card.subject.themedAccentColor()
+    val accents = LocalThemeAccents.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onSelect),
         shape = RoundedCornerShape(18.dp),
-        color = if (isCurrent) card.subject.accentColor.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface,
+        color = if (isCurrent) cardAccent.copy(alpha = if (accents.frostedGlassEnabled) 0.22f else 0.1f)
+        else accents.cardSurface,
         border = BorderStroke(
             width = if (isCurrent) 1.5.dp else 1.dp,
-            color = if (isCurrent) card.subject.accentColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+            color = if (isCurrent) cardAccent else accents.cardBorder
         )
     ) {
         Row(
@@ -379,7 +387,7 @@ private fun FlashcardQuickRow(
                 Text(
                     text = "${card.subject.code} • ${card.tag}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = card.subject.accentColor
+                    color = cardAccent
                 )
                 Text(
                     text = card.frontTitle,

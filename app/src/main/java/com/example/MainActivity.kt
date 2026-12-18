@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,9 +62,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -76,17 +79,29 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import com.example.data.HscRepository
+import com.example.data.ThemePreferenceStore
 import com.example.model.SubjectInfo
 import com.example.ui.components.ReminderAndBackupCard
 import com.example.ui.components.SoftRoundActionIconButton
 import com.example.ui.components.StudentProfileSwitcherBar
+import com.example.ui.components.ThemePickerCard
+import com.example.ui.components.WallpaperPickerCard
 import com.example.ui.screens.BoardPrepScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SubjectDetailScreen
 import com.example.ui.screens.SubjectsOverviewScreen
+import com.example.ui.theme.AppThemeStyle
 import com.example.ui.theme.HscCommerceTheme
+import com.example.ui.theme.LocalThemeAccents
+import com.example.ui.theme.WallpaperStyle
+import com.example.ui.theme.effectiveIsDark
 import com.example.viewmodel.HscDashboardViewModel
 import com.example.viewmodel.UiState
 
@@ -95,8 +110,56 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            HscCommerceTheme {
-                HscCommerceApp()
+            val context = LocalContext.current
+            var currentTheme by remember {
+                mutableStateOf(ThemePreferenceStore.getSavedTheme(context))
+            }
+            var currentWallpaper by remember {
+                mutableStateOf(ThemePreferenceStore.getSavedWallpaper(context))
+            }
+            var frostedGlassEnabled by remember {
+                mutableStateOf(ThemePreferenceStore.getFrostedGlassEnabled(context))
+            }
+            val isDarkSurface = effectiveIsDark(currentTheme, currentWallpaper)
+            val view = LocalView.current
+            if (!view.isInEditMode) {
+                SideEffect {
+                    val controller = WindowCompat.getInsetsController(window, view)
+                    controller.isAppearanceLightStatusBars = !isDarkSurface
+                    controller.isAppearanceLightNavigationBars = !isDarkSurface
+                }
+            }
+            HscCommerceTheme(
+                themeStyle = currentTheme,
+                wallpaperStyle = currentWallpaper,
+                frostedGlassEnabled = frostedGlassEnabled
+            ) {
+                HscCommerceApp(
+                    currentTheme = currentTheme,
+                    currentWallpaper = currentWallpaper,
+                    frostedGlassEnabled = frostedGlassEnabled,
+                    onSelectTheme = { style ->
+                        currentTheme = style
+                        ThemePreferenceStore.saveTheme(context, style)
+                    },
+                    onToggleWallpaperEnabled = { enabled ->
+                        val next = if (enabled) {
+                            ThemePreferenceStore.getLastWallpaperChoice(context)
+                        } else {
+                            WallpaperStyle.NONE
+                        }
+                        currentWallpaper = next
+                        ThemePreferenceStore.saveWallpaper(context, next)
+                    },
+                    onSelectWallpaper = { style ->
+                        currentWallpaper = style
+                        ThemePreferenceStore.saveWallpaper(context, style)
+                    },
+                    onToggleFrostedGlass = { enabled ->
+                        frostedGlassEnabled = enabled
+                        ThemePreferenceStore.saveFrostedGlassEnabled(context, enabled)
+                    }
+                )
             }
         }
     }
@@ -117,7 +180,15 @@ private enum class TopTab(
 private const val ROUTE_SUBJECT_DETAIL = "subject/{subjectCode}"
 
 @Composable
-fun HscCommerceApp() {
+fun HscCommerceApp(
+    currentTheme: AppThemeStyle = AppThemeStyle.IVORY_SAPPHIRE,
+    currentWallpaper: WallpaperStyle = WallpaperStyle.NONE,
+    frostedGlassEnabled: Boolean = true,
+    onSelectTheme: (AppThemeStyle) -> Unit = {},
+    onToggleWallpaperEnabled: (Boolean) -> Unit = {},
+    onSelectWallpaper: (WallpaperStyle) -> Unit = {},
+    onToggleFrostedGlass: (Boolean) -> Unit = {}
+) {
     val viewModel: HscDashboardViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
@@ -168,9 +239,23 @@ fun HscCommerceApp() {
         AlertDialog(
             onDismissRequest = { showToolsDialog = false },
             shape = RoundedCornerShape(26.dp),
-            title = { Text("Settings, Reminders & Backup") },
+            title = { Text("Settings, Theme & Backup") },
             text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    WallpaperPickerCard(
+                        currentWallpaper = currentWallpaper,
+                        frostedGlassEnabled = frostedGlassEnabled,
+                        onToggleWallpaperEnabled = onToggleWallpaperEnabled,
+                        onSelectWallpaper = onSelectWallpaper,
+                        onToggleFrostedGlass = onToggleFrostedGlass
+                    )
+                    ThemePickerCard(
+                        currentTheme = currentTheme,
+                        onSelectTheme = onSelectTheme
+                    )
                     ReminderAndBackupCard(
                         reminderEnabled = successState.reminderEnabled,
                         reminderHour = successState.reminderHour,
@@ -190,27 +275,44 @@ fun HscCommerceApp() {
         )
     }
 
+    val themeAccents = LocalThemeAccents.current
+    val wallpaperRes = currentWallpaper.drawableRes
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 720.dp
 
+        if (wallpaperRes != null) {
+            Image(
+                painter = painterResource(id = wallpaperRes),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(themeAccents.wallpaperScrim)
+            )
+        }
+
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = if (wallpaperRes != null) Color.Transparent else MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 if (!useRail && showTopLevelNav) {
                     val activeProfile = successState?.selectedProfile
                     Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 3.dp,
-                        shadowElevation = 6.dp,
+                        color = themeAccents.chromeSurface,
+                        tonalElevation = if (themeAccents.frostedGlassEnabled) 0.dp else 3.dp,
+                        shadowElevation = if (themeAccents.frostedGlassEnabled) 0.dp else 6.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                     ) {
                         NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
+                            containerColor = Color.Transparent,
                             modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
                         ) {
                             TopTab.entries.forEach { tab ->
@@ -226,9 +328,9 @@ fun HscCommerceApp() {
                                     },
                                     label = { Text(stringResource(tab.labelRes)) },
                                     colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = activeProfile?.accentColor ?: MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = activeProfile?.accentColor ?: MaterialTheme.colorScheme.primary,
-                                        indicatorColor = activeProfile?.softContainerColor ?: MaterialTheme.colorScheme.primaryContainer
+                                        selectedIconColor = activeProfile?.themedAccentColor() ?: MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = activeProfile?.themedAccentColor() ?: MaterialTheme.colorScheme.primary,
+                                        indicatorColor = activeProfile?.themedContainerColor() ?: MaterialTheme.colorScheme.primaryContainer
                                     ),
                                     modifier = Modifier.testTag("nav_${tab.route}")
                                 )
@@ -244,7 +346,10 @@ fun HscCommerceApp() {
                     .padding(innerPadding)
             ) {
                 if (useRail && showTopLevelNav) {
-                    NavigationRail(modifier = Modifier.fillMaxHeight()) {
+                    NavigationRail(
+                        containerColor = themeAccents.chromeSurface,
+                        modifier = Modifier.fillMaxHeight()
+                    ) {
                         Spacer(Modifier.height(12.dp))
                         TopTab.entries.forEach { tab ->
                             val selected = currentRoute == tab.route
@@ -335,8 +440,8 @@ fun HscCommerceApp() {
                                         )
                                         SoftRoundActionIconButton(
                                             icon = Icons.Filled.Settings,
-                                            contentDescription = "Reminders, backup and home widget",
-                                            tint = dualState.selectedProfile.accentColor,
+                                            contentDescription = "Theme, reminders and backup settings",
+                                            tint = dualState.selectedProfile.themedAccentColor(),
                                             onClick = { showToolsDialog = true },
                                             modifier = Modifier.testTag("open_tools_button")
                                         )
@@ -398,7 +503,7 @@ fun HscCommerceApp() {
                                             },
                                             onUpdateNotebookStatus = viewModel::updateNotebookStatus,
                                             onAdjustNotebookChapters = viewModel::adjustNotebookChapters,
-                                            onSaveNotebookNotes = viewModel::saveNotebookNotes,
+                                            onUpdateNotebookDetails = viewModel::updateNotebookDetails,
                                             onAddSubjectNotebook = viewModel::addCustomSubjectNotebook,
                                             onDeleteSubjectNotebook = viewModel::deleteSubjectNotebook,
                                             onToggleMastered = viewModel::toggleFlashcardMastered
@@ -448,6 +553,7 @@ fun HscCommerceApp() {
                                             onToggleOralReady = viewModel::toggleChapterOralReady,
                                             onSaveNotes = viewModel::saveChapterNotes,
                                             onAddChapter = viewModel::addCustomChapter,
+                                            onUpdateChapterDetails = viewModel::updateChapterDetails,
                                             onDeleteChapter = viewModel::deleteChapter
                                         )
                                     }

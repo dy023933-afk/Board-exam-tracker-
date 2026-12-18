@@ -51,6 +51,7 @@ import com.example.ui.components.SoftSegmentedTabs
 import com.example.ui.components.StatMiniChip
 import com.example.ui.components.WeeklyChallengeCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalThemeAccents
 import com.example.viewmodel.DualStudentState
 import com.example.viewmodel.HscDashboardData
 import androidx.compose.runtime.getValue
@@ -77,6 +78,7 @@ fun ReportsScreen(
             .fillMaxSize()
             .testTag("reports_screen")
     ) {
+        val activeAccent = activeData.profile.themedAccentColor()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -91,13 +93,13 @@ fun ReportsScreen(
                 } else {
                     "7-day hours trend & check-in history (${activeData.dailyLogs.size})"
                 },
-                accentColor = activeData.profile.accentColor
+                accentColor = activeAccent
             )
 
             SoftSegmentedTabs(
                 tabs = listOf("Compare", "Daily Logs (${activeData.dailyLogs.size})"),
                 selectedIndex = selectedTab,
-                accentColor = activeData.profile.accentColor,
+                accentColor = activeAccent,
                 onSelectTab = { selectedTab = it },
                 testTags = listOf("reports_tab_compare", "reports_tab_logs")
             )
@@ -152,13 +154,13 @@ fun ReportsScreen(
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     StatMiniChip(
                                         text = "Manisha",
-                                        bg = StudentProfile.MANISHA.softContainerColor,
-                                        fg = StudentProfile.MANISHA.accentColor
+                                        bg = StudentProfile.MANISHA.themedContainerColor(),
+                                        fg = StudentProfile.MANISHA.themedAccentColor()
                                     )
                                     StatMiniChip(
                                         text = "Kanishka",
-                                        bg = StudentProfile.KANISHKA.softContainerColor,
-                                        fg = StudentProfile.KANISHKA.accentColor
+                                        bg = StudentProfile.KANISHKA.themedContainerColor(),
+                                        fg = StudentProfile.KANISHKA.themedAccentColor()
                                     )
                                 }
                             }
@@ -178,14 +180,14 @@ fun ReportsScreen(
                                         percent = manishaSum?.percent ?: 0,
                                         done = manishaSum?.done ?: 0,
                                         remaining = (manishaSum?.total ?: 0) - (manishaSum?.done ?: 0),
-                                        barColor = StudentProfile.MANISHA.accentColor
+                                        barColor = StudentProfile.MANISHA.themedAccentColor()
                                     )
                                     DualProgressBarRow(
                                         label = "K",
                                         percent = kanishkaSum?.percent ?: 0,
                                         done = kanishkaSum?.done ?: 0,
                                         remaining = (kanishkaSum?.total ?: 0) - (kanishkaSum?.done ?: 0),
-                                        barColor = StudentProfile.KANISHKA.accentColor
+                                        barColor = StudentProfile.KANISHKA.themedAccentColor()
                                     )
                                 }
 
@@ -216,21 +218,21 @@ fun ReportsScreen(
                             title = "Overall %",
                             value = String.format(Locale.US, "%.1f%%", activeData.overallPercent),
                             subtitle = "${activeData.overallDone}/${activeData.overallTotal} done",
-                            accentColor = activeData.profile.accentColor,
+                            accentColor = activeAccent,
                             modifier = Modifier.weight(1f)
                         )
                         ReportStatCard(
                             title = "7-Day Study",
                             value = String.format(Locale.US, "%.1fh", activeData.totalHoursLast7Days),
                             subtitle = "${activeData.studyStreakDays}d streak",
-                            accentColor = activeData.profile.accentColor,
+                            accentColor = activeAccent,
                             modifier = Modifier.weight(1f)
                         )
                         ReportStatCard(
                             title = "Notebooks",
                             value = "${activeData.notebooksCompleted}/${activeData.notebooksTotal}",
                             subtitle = "${activeData.notebooksRemaining} baki",
-                            accentColor = activeData.profile.accentColor,
+                            accentColor = activeAccent,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -240,7 +242,7 @@ fun ReportsScreen(
                     DailyHoursChartCard(
                         logs = recentLogs,
                         goalHours = activeData.config.dailyGoalHours,
-                        accentColor = activeData.profile.accentColor
+                        accentColor = activeAccent
                     )
                 }
 
@@ -249,7 +251,7 @@ fun ReportsScreen(
                         icon = Icons.Filled.History,
                         title = "${activeData.profile.displayName}'s Check-In History",
                         subtitle = "${activeData.dailyLogs.size} days logged",
-                        accentColor = activeData.profile.accentColor
+                        accentColor = activeAccent
                     )
                 }
 
@@ -271,7 +273,7 @@ fun ReportsScreen(
                     }
                 } else {
                     items(activeData.dailyLogs, key = { it.id }) { log ->
-                        DailyLogHistoryCard(log = log, accentColor = activeData.profile.accentColor)
+                        DailyLogHistoryCard(log = log, accentColor = activeAccent)
                     }
                 }
 
@@ -289,6 +291,9 @@ private fun StudentComparisonHeroCard(
     modifier: Modifier = Modifier
 ) {
     val profile = data.profile
+    val profileAccent = profile.themedAccentColor()
+    val profileContainer = profile.themedContainerColor()
+    val accents = LocalThemeAccents.current
     val pct = data.overallPercent.roundToInt()
 
     Surface(
@@ -297,12 +302,14 @@ private fun StudentComparisonHeroCard(
             .clickable(onClick = onClick)
             .testTag("compare_card_${profile.id}"),
         shape = RoundedCornerShape(24.dp),
-        color = if (isSelected) profile.softContainerColor else MaterialTheme.colorScheme.surface,
+        color = if (isSelected) {
+            if (accents.frostedGlassEnabled) profileContainer.copy(alpha = 0.78f) else profileContainer
+        } else accents.cardSurface,
         border = BorderStroke(
             width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) profile.accentColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
+            color = if (isSelected) profileAccent else accents.cardBorder
         ),
-        shadowElevation = if (isSelected) 3.dp else 1.dp
+        shadowElevation = if (accents.frostedGlassEnabled) 0.dp else if (isSelected) 3.dp else 1.dp
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -316,14 +323,14 @@ private fun StudentComparisonHeroCard(
                 Text(
                     text = profile.displayName,
                     style = MaterialTheme.typography.titleLarge,
-                    color = profile.accentColor
+                    color = profileAccent
                 )
                 Text(
                     text = "$pct%",
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
-                    color = profile.accentColor
+                    color = profileAccent
                 )
             }
             LinearProgressIndicator(
@@ -332,8 +339,8 @@ private fun StudentComparisonHeroCard(
                     .fillMaxWidth()
                     .height(8.dp)
                     .clip(RoundedCornerShape(999.dp)),
-                color = profile.accentColor,
-                trackColor = Color.White.copy(alpha = 0.75f)
+                color = profileAccent,
+                trackColor = LocalThemeAccents.current.progressTrack
             )
             Text(
                 text = "${data.overallDone} Done • ${data.overallRemaining} Baki",

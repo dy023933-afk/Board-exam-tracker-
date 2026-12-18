@@ -72,6 +72,7 @@ import com.example.ui.components.SoftSectionHeader
 import com.example.ui.components.SoftSegmentedTabs
 import com.example.ui.components.SoftTonalFullButton
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalThemeAccents
 import com.example.viewmodel.FocusTimerState
 import com.example.viewmodel.HscDashboardData
 import java.util.Calendar
@@ -308,6 +309,8 @@ fun BoardPrepScreen(
             .fillMaxSize()
             .testTag("board_prep_screen")
     ) {
+        val profileAccent = data.profile.themedAccentColor()
+        val profileContainer = data.profile.themedContainerColor()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -322,13 +325,13 @@ fun BoardPrepScreen(
                     2 -> "Pomodoro timer • logs straight to Today hours"
                     else -> "HSC Board timetable, targets & mock papers"
                 },
-                accentColor = data.profile.accentColor
+                accentColor = profileAccent
             )
 
             SoftSegmentedTabs(
                 tabs = listOf("Timetable", "Oral & IT", "Timer"),
                 selectedIndex = selectedPrepSubTab,
-                accentColor = data.profile.accentColor,
+                accentColor = profileAccent,
                 onSelectTab = onSelectPrepSubTab,
                 testTags = listOf("prep_tab_timetable", "prep_tab_oral_checklist", "prep_tab_timer")
             )
@@ -346,7 +349,7 @@ fun BoardPrepScreen(
                             icon = Icons.Filled.CalendarMonth,
                             title = "HSC Board Exam Timetable",
                             subtitle = "Tap edit icon to customize date or target score",
-                            accentColor = data.profile.accentColor
+                            accentColor = profileAccent
                         )
                     }
 
@@ -415,7 +418,7 @@ fun BoardPrepScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     item {
-                        SoftCard(containerColor = data.profile.softContainerColor.copy(alpha = 0.6f)) {
+                        SoftCard(containerColor = profileContainer.copy(alpha = 0.6f)) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -429,7 +432,7 @@ fun BoardPrepScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Checklist,
                                             contentDescription = null,
-                                            tint = data.profile.accentColor
+                                            tint = profileAccent
                                         )
                                         Text(
                                             text = "20 Jan Oral & IT Practical Readiness",
@@ -440,7 +443,7 @@ fun BoardPrepScreen(
                                         text = "${data.oralChecklistDone}/${data.oralChecklistTotal}",
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontWeight = FontWeight.Bold,
-                                        color = data.profile.accentColor
+                                        color = profileAccent
                                     )
                                 }
                                 LinearProgressIndicator(
@@ -452,14 +455,14 @@ fun BoardPrepScreen(
                                         .fillMaxWidth()
                                         .height(8.dp)
                                         .clip(RoundedCornerShape(999.dp)),
-                                    color = data.profile.accentColor,
-                                    trackColor = Color.White.copy(alpha = 0.75f)
+                                    color = profileAccent,
+                                    trackColor = LocalThemeAccents.current.progressTrack
                                 )
                                 SoftTonalFullButton(
                                     text = "Add Custom Practical / Viva Task",
                                     icon = Icons.Filled.Add,
-                                    containerColor = Color.White.copy(alpha = 0.85f),
-                                    contentColor = data.profile.accentColor,
+                                    containerColor = LocalThemeAccents.current.softButtonSurface,
+                                    contentColor = profileAccent,
                                     onClick = { showAddOralDialog = true },
                                     modifier = Modifier.testTag("add_oral_task_button")
                                 )
@@ -507,7 +510,7 @@ fun BoardPrepScreen(
                     item {
                         FocusTimerCard(
                             studentName = data.profile.displayName,
-                            accentColor = data.profile.accentColor,
+                            accentColor = profileAccent,
                             timer = focusTimer,
                             onSelectPreset = onSelectPreset,
                             onToggle = onToggleTimer,
@@ -528,18 +531,19 @@ private fun OralChecklistRowCard(
     onDelete: (() -> Unit)?
 ) {
     val subject = SubjectInfo.fromCode(item.subjectCode)
+    val accents = LocalThemeAccents.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onToggle),
         shape = RoundedCornerShape(18.dp),
-        color = if (item.isDone) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)
-        else MaterialTheme.colorScheme.surface,
+        color = if (item.isDone) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = if (accents.frostedGlassEnabled) 0.56f else 0.45f)
+        else accents.cardSurface,
         border = BorderStroke(
             width = 1.dp,
             color = if (item.isDone) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+            else accents.cardBorder
         )
     ) {
         Row(
@@ -556,7 +560,7 @@ private fun OralChecklistRowCard(
                 Text(
                     text = "${subject.code} • ${item.category}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = subject.accentColor
+                    color = subject.themedAccentColor()
                 )
                 Text(
                     text = item.title,
@@ -681,6 +685,7 @@ private fun SubjectPrepCard(
     onMockDelta: (Int) -> Unit,
     onEditSchedule: () -> Unit
 ) {
+    val subjectAccent = subject.themedAccentColor()
     SoftCard(contentPadding = PaddingValues(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -694,7 +699,7 @@ private fun SubjectPrepCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
-                            color = subject.accentColor.copy(alpha = 0.14f),
+                            color = subjectAccent.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(999.dp)
                         ) {
                             Text(
@@ -702,7 +707,7 @@ private fun SubjectPrepCard(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
-                                color = subject.accentColor,
+                                color = subjectAccent,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                             )
                         }
@@ -736,7 +741,7 @@ private fun SubjectPrepCard(
                     Icon(
                         imageVector = Icons.Filled.Edit,
                         contentDescription = "Edit ${subject.shortTitle} schedule",
-                        tint = subject.accentColor,
+                        tint = subjectAccent,
                         modifier = Modifier.size(18.dp)
                     )
                 }

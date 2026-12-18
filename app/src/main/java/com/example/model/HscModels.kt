@@ -1,6 +1,10 @@
 package com.example.model
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.ui.theme.SoftIndigo
@@ -39,6 +43,20 @@ enum class StudentProfile(
         accentColor = SoftRose,
         softContainerColor = SoftRoseContainer
     );
+
+    @Composable
+    @ReadOnlyComposable
+    fun themedAccentColor(): Color = when (this) {
+        MANISHA -> MaterialTheme.colorScheme.primary
+        KANISHKA -> MaterialTheme.colorScheme.secondary
+    }
+
+    @Composable
+    @ReadOnlyComposable
+    fun themedContainerColor(): Color = when (this) {
+        MANISHA -> MaterialTheme.colorScheme.primaryContainer
+        KANISHKA -> MaterialTheme.colorScheme.secondaryContainer
+    }
 
     companion object {
         fun fromId(raw: String): StudentProfile =
@@ -109,6 +127,20 @@ enum class SubjectInfo(
         defaultPaperDate = "25 Feb",
         defaultPaperDayFeb = 25
     );
+
+    @Composable
+    @ReadOnlyComposable
+    fun themedAccentColor(): Color {
+        val cs = MaterialTheme.colorScheme
+        return when (this) {
+            BK -> cs.primary
+            IT -> lerp(cs.primary, cs.tertiary, 0.28f)
+            OCM -> cs.tertiary
+            ECO -> lerp(cs.tertiary, cs.primary, 0.25f)
+            SP -> cs.secondary
+            ENG -> lerp(cs.secondary, cs.tertiary, 0.25f)
+        }
+    }
 
     companion object {
         fun fromCode(raw: String): SubjectInfo =
